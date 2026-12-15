@@ -1,11 +1,17 @@
 /* ============================================================
    首页双栏分屏控制（新闻联播 ⇄ 今日热榜）
-   只做布局状态切换：不改动 iframe 的 src / DOM，不重绘热榜数据。
+   新闻联播三档，按「窄条 → 宽屏 → 左侧栏」递进切换：
+     strip —— 48px 竖窄条（只露条，热榜占满）
+     rail  —— 最初那版左侧一块（约 25%，夹在 360~440px）＋ 可拖动自定义宽度
+     wide  —— 宽屏模式（新闻联播 72%，热榜 28% 紧凑）
+   默认 wide。左侧栏顶栏按钮按 strip → wide → rail → strip 逐档切换；
+   热榜右上角按钮一键收成窄条 / 从窄条展开到宽屏；点 48px 窄条也展开到宽屏。
+   只做布局状态切换：不改 iframe 的 src / DOM，不重绘热榜数据。
    状态（localStorage: hot_layout_v1）：
-     mode             news | dual | hot     （默认 news）
-     lastExpandedMode news | dual            （窄条展开时回到哪种展开态）
-     ratio            dual 下左栏占可用宽度的比例（默认 0.5，最小宽度由 CSS clamp 兜底）
-     mobileTab        hot | news             （<1024px 单栏标签）
+     mode             strip | rail | wide
+     ratio            rail 自定义宽度比例（默认 0.23）
+     railCustom       rail 是否被拖动过（未拖动时用 CSS 的 clamp(360px, 23vw, 440px)）
+     mobileTab        hot | news           （<1024px 单栏标签）
    浏览器存储不可用（隐私模式）时退化为内存状态，不影响当前会话使用。
    ============================================================ */
 (function () {
@@ -15,6 +21,8 @@
     const MIN_NEWS = 360;
     const MIN_HOT = 320;
     const SPLITTER = 16;
+    const WIDE_RATIO = 0.72;
+    const RAIL_RATIO = 0.23;
     const DESKTOP = '(min-width: 1024px)';
     const SWITCH_MS = 300;
 
@@ -26,6 +34,7 @@
     const strip = document.getElementById('newsStrip');
     const collapseBtn = document.getElementById('newsCollapseBtn');
     const newsMainBtn = document.getElementById('newsMainBtn');
+    const newsModeLabel = document.getElementById('newsModeLabel');
     const hotViewBtn = document.getElementById('hotViewBtn');
     const hotViewLabel = document.getElementById('hotViewLabel');
     const resetBtn = document.getElementById('resetLayoutBtn');
@@ -35,9 +44,9 @@
     if (!shell || !rail || !panel || !splitter) return;
 
     const DEFAULT_STATE = {
-        mode: 'news',
-        lastExpandedMode: 'news',
-        ratio: 0.5,
+        mode: 'wide',
+        ratio: RAIL_RATIO,
+        railCustom: false,
         mobileTab: 'hot',
     };
 
@@ -45,23 +54,31 @@
     let settleTimer = 0;
     let drag = null;
     let savedScroll = null; // 切换 / 拖动前的页面 scrollTop：期间关掉滚动锚定，结束再还原
-    let stashScroll = null; // 折叠前的 scrollTop：热榜主视图页面更短会被夹到底部，展开时按它还原
+    let stashScroll = null; // 收窄前的 scrollTop：窄条下页面更短会被夹到底部，展开时按它还原
+
+    function normMode(m) {
+        // 兼容旧键值：hot / dual / news（v1 时代的叫法）
+        if (m === 'hot') return 'strip';
+        if (m === 'dual') return 'rail';
+        if (m === 'news') return 'wide';
+        if (m === 'strip' || m === 'rail' || m === 'wide') return m;
+        return null;
+    }
 
     function loadState() {
         let raw = null;
         try { raw = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) { raw = null; }
         const s = Object.assign({}, DEFAULT_STATE);
         if (raw && typeof raw === 'object') {
-            if (raw.mode === 'news' || raw.mode === 'dual' || raw.mode === 'hot') s.mode = raw.mode;
-            if (raw.lastExpandedMode === 'news' || raw.lastExpandedMode === 'dual') {
-                s.lastExpandedMode = raw.lastExpandedMode;
-            } else if (s.mode !== 'hot') {
-                s.lastExpandedMode = s.mode;
-            }
+            const legacyDual = raw.mode === 'dual';
+            const m = normMode(raw.mode);
+            if (m) s.mode = m;
             if (typeof raw.ratio === 'number' && raw.ratio > 0.05 && raw.ratio < 0.95) s.ratio = raw.ratio;
+            if (typeof raw.railCustom === 'boolean') s.railCustom = raw.railCustom;
+            // 旧版的「自定义分屏」就是拖动过的左侧栏，必须按自定义宽度还原
+            if (legacyDual) s.railCustom = true;
             if (raw.mobileTab === 'hot' || raw.mobileTab === 'news') s.mobileTab = raw.mobileTab;
         }
-        if (s.mode !== 'hot' && s.lastExpandedMode !== s.mode) s.lastExpandedMode = s.mode;
         return s;
     }
 
@@ -69,8 +86,8 @@
         try {
             localStorage.setItem(KEY, JSON.stringify({
                 mode: state.mode,
-                lastExpandedMode: state.lastExpandedMode,
                 ratio: Math.round(state.ratio * 10000) / 10000,
+                railCustom: !!state.railCustom,
                 mobileTab: state.mobileTab,
             }));
         } catch (e) { /* 隐私模式 / 配额满：只保留本次会话内存状态 */ }
@@ -95,12 +112,20 @@
         return Math.max(MIN_NEWS, Math.min(w, max));
     }
 
-    /* 展开态下左栏应有的像素宽度（与 CSS clamp 同口径） */
+    /* 展开态下左栏应有的像素宽度（与 CSS 口径一致） */
     function expandedWidth(mode) {
         const m = shellMetrics();
         if (m.usable <= 0) return MIN_NEWS;
-        const ratio = mode === 'news' ? 0.72 : state.ratio;
-        return clampNewsWidth(Math.round(m.usable * ratio), m.usable);
+        if (mode === 'wide') return clampNewsWidth(Math.round(m.usable * WIDE_RATIO), m.usable);
+        if (mode === 'rail') {
+            // 未拖动过：CSS 用 clamp(360px, 23vw, 440px)，这里按 23% 视口宽换算再夹到可用宽以内
+            if (!state.railCustom) {
+                // CSS 用的是 23vw（视口宽），这里保持一致
+                return clampNewsWidth(Math.round(window.innerWidth * RAIL_RATIO), m.usable);
+            }
+            return clampNewsWidth(Math.round(m.usable * state.ratio), m.usable);
+        }
+        return 48;
     }
 
     function currentRailWidth() {
@@ -108,9 +133,8 @@
         return Math.round(r.width);
     }
 
-    /* 过渡 / 拖动期间把 iframe 面板钉在当前宽度（见 CSS .is-settling）：
-       外框照常变，iframe 不逐帧重排 → 内部滚动位置稳定、不闪白。
-       折叠态结束后继续保留冻结宽度（iframe 藏在窄条后面），展开态则恢复 100%。 */
+    /* 过渡期间把 iframe 面板钉在给定宽度（见 CSS .news-rail.is-settling）：
+       外框照常变，iframe 不逐帧重排 → 内部滚动位置稳定、不闪白。 */
     function holdPanel(w) {
         const width = w == null
             ? (panel.getBoundingClientRect().width || currentRailWidth())
@@ -131,9 +155,9 @@
         document.documentElement.classList.remove('is-switching');
         document.body.classList.remove('is-switching');
         if (savedScroll === null) return;
-        // 从折叠态展开：优先回到折叠前的位置（折叠期间用户没再滚动时才用 stashScroll）
-        const target = (state.mode !== 'hot' && stashScroll !== null) ? stashScroll : savedScroll;
-        if (state.mode !== 'hot') stashScroll = null;
+        // 从窄条展开：优先回到收窄前的位置（窄条期间用户没再滚动时才用 stashScroll）
+        const target = (state.mode !== 'strip' && stashScroll !== null) ? stashScroll : savedScroll;
+        if (state.mode !== 'strip') stashScroll = null;
         savedScroll = null;
         window.scrollTo(0, target);
     }
@@ -143,7 +167,7 @@
         settleTimer = setTimeout(() => {
             if (drag) return;
             rail.classList.remove('is-settling');
-            if (state.mode !== 'hot') rail.style.removeProperty('--news-panel-w');
+            if (state.mode !== 'strip') rail.style.removeProperty('--news-panel-w');
             endScrollHold();
             // 动画结束再刷新 aria-valuenow / 可访问性文案（过渡中测宽度会得到中间值）
             updateControls();
@@ -151,27 +175,52 @@
     }
 
     function updateControls() {
-        const hot = state.mode === 'hot';
-        const news = state.mode === 'news';
+        const stripOn = state.mode === 'strip';
+        const wide = state.mode === 'wide';
+        const railMode = state.mode === 'rail';
 
-        // 折叠时 iframe 仍在原处（不销毁、不改宽），只是被窄条盖住：
+        // 折叠时 iframe 仍在原处（不销毁、不改宽），只是被 48px 窄条盖住：
         // 用 inert 把它从 Tab 序 / 点击里摘掉，避免键盘焦点跑进看不见的页面。
         // 只在桌面端折叠态才 inert —— 手机上「新闻联播」标签页是正常可见的。
         if (panel) {
-            if (hot && isDesktop()) panel.setAttribute('inert', '');
+            if (stripOn && isDesktop()) panel.setAttribute('inert', '');
             else panel.removeAttribute('inert');
         }
 
-        if (hotViewBtn) {
-            hotViewBtn.classList.toggle('is-restore', hot);
-            hotViewBtn.setAttribute('aria-pressed', hot ? 'true' : 'false');
-            hotViewBtn.title = hot ? '恢复双栏（展开新闻联播）' : '展开热榜主视图（收起新闻联播）';
-            hotViewBtn.setAttribute('aria-label', hot ? '恢复双栏' : '展开热榜主视图');
+        // 窄条自身的文案
+        if (strip) {
+            const label = '展开新闻联播（宽屏）';
+            strip.title = label;
+            strip.setAttribute('aria-label', label);
         }
-        if (hotViewLabel) hotViewLabel.textContent = hot ? '恢复双栏' : '热榜主视图';
+
+        // 左侧栏顶栏的「递进」按钮：strip → wide → rail → strip
         if (newsMainBtn) {
-            newsMainBtn.setAttribute('aria-pressed', news ? 'true' : 'false');
-            newsMainBtn.title = news ? '当前为新闻联播主视图' : '切到新闻联播主视图（默认）';
+            newsMainBtn.setAttribute('aria-pressed', wide ? 'true' : 'false');
+            if (stripOn) {
+                newsMainBtn.title = '展开宽屏模式（新闻联播占 72%）';
+                newsMainBtn.setAttribute('aria-label', '展开宽屏模式');
+            } else if (wide) {
+                newsMainBtn.title = '切到左侧栏（原版左侧一块）';
+                newsMainBtn.setAttribute('aria-label', '切到左侧栏');
+            } else {
+                newsMainBtn.title = '收成窄条，热榜占满';
+                newsMainBtn.setAttribute('aria-label', '收成窄条');
+            }
+        }
+        if (newsModeLabel) {
+            newsModeLabel.textContent = stripOn ? '宽屏' : wide ? '左侧栏' : '窄条';
+        }
+
+        // 右侧热榜按钮：直达窄条 / 从窄条回到上次的展开档
+        if (hotViewBtn) {
+            hotViewBtn.classList.toggle('is-restore', stripOn);
+            hotViewBtn.setAttribute('aria-pressed', stripOn ? 'true' : 'false');
+            hotViewBtn.title = stripOn ? '展开新闻联播（宽屏）' : '收成窄条，热榜占满';
+            hotViewBtn.setAttribute('aria-label', stripOn ? '展开新闻联播' : '收成窄条，热榜占满');
+        }
+        if (hotViewLabel) {
+            hotViewLabel.textContent = stripOn ? '展开新闻联播' : '收成窄条';
         }
 
         // 分隔条可访问性数值（左栏占可用宽度的百分比）
@@ -186,42 +235,41 @@
         if (tabHot) tabHot.setAttribute('aria-selected', mt === 'hot' ? 'true' : 'false');
     }
 
+    function syncRoot() {
+        root.setAttribute('data-home-mode', state.mode);
+        root.setAttribute('data-mobile-tab', state.mobileTab);
+        if (state.railCustom) root.setAttribute('data-rail-custom', '1');
+        else root.removeAttribute('data-rail-custom');
+        root.style.setProperty('--home-ratio', String(Math.round(state.ratio * 10000) / 10000));
+    }
+
     function applyMode(next, opts) {
         opts = opts || {};
         const prev = state.mode;
-        if (next !== 'news' && next !== 'dual' && next !== 'hot') next = 'news';
+        next = normMode(next) || 'wide';
 
-        // 折叠前记住展开态，供点击窄条时还原
-        if (prev !== 'hot' && next === 'hot') {
-            state.lastExpandedMode = prev;
-            stashScroll = window.scrollY;
-        }
+        // 进窄条前记下页面滚动位置，展开到宽屏时按它还原
+        if (prev !== 'strip' && next === 'strip') stashScroll = window.scrollY;
 
         if (prev === next && !opts.force) {
             updateControls();
             return;
         }
 
-        // 桌面端任何模式切换都先冻结面板宽度：300ms 动画只动外框，
-        // iframe 不逐帧重排（折叠 / 展开 / 主视图互切都不会丢滚动位置或闪白）。
-        // 从折叠态展开时，冻结成「目标宽度」而不是旧的冻结值（窗口缩放后旧值可能已过期）。
+        // 桌面端切换先冻结面板宽度：300ms 动画只动外框，
+        // iframe 不逐帧重排。收窄冻结当前宽，展开 / 换档冻结目标宽。
         if (isDesktop()) {
-            if (next === 'hot') {
-                // 折叠：iframe 冻结在当前宽度（收窄会让对方页面重排一整遍，还可能丢掉滚动位置）
+            if (next === 'strip') {
                 holdPanel();
                 releasePanel();
             } else {
-                // 展开 / 切主视图：冻结成目标宽度，动画只裁剪外框，结束时 iframe 刚好等于最终宽度
                 holdPanel(expandedWidth(next));
                 releasePanel();
             }
         }
 
         state.mode = next;
-        root.setAttribute('data-home-mode', next);
-        root.style.setProperty('--home-ratio', String(Math.round(state.ratio * 10000) / 10000));
-
-        // 折叠后保留冻结宽度；展开时由上面的 holdPanel 换成目标宽度
+        syncRoot();
         saveState();
         updateControls();
         if (opts.focus) {
@@ -231,12 +279,10 @@
 
     function restoreDefault(opts) {
         opts = opts || {};
-        if (isDesktop()) holdPanel(state.mode === 'hot' ? expandedWidth('news') : undefined);
+        if (isDesktop()) holdPanel(state.mode === 'strip' ? expandedWidth('wide') : undefined);
         state = Object.assign({}, DEFAULT_STATE);
         try { localStorage.removeItem(KEY); } catch (e) { /* ignore */ }
-        root.setAttribute('data-home-mode', 'news');
-        root.setAttribute('data-mobile-tab', 'hot');
-        root.style.setProperty('--home-ratio', '0.5');
+        syncRoot();
         if (isDesktop()) releasePanel();
         updateControls();
         if (opts.toast && typeof window.__hotToast === 'function') {
@@ -254,16 +300,18 @@
         }
     }
 
-    /* ---------- 分隔条拖动 ---------- */
+    /* ---------- 分隔条拖动（只在展开态生效） ---------- */
     function applyDragRatio(ratio) {
         state.ratio = Math.max(0.05, Math.min(0.95, ratio));
+        state.railCustom = true;
+        root.setAttribute('data-rail-custom', '1');
         root.style.setProperty('--home-ratio', String(Math.round(state.ratio * 10000) / 10000));
         // 拖动中不读布局（updateControls 会强制重排），松手后统一刷新 aria 数值
         if (!drag) updateControls();
     }
 
     function onPointerDown(e) {
-        if (!isDesktop() || state.mode === 'hot') return;
+        if (!isDesktop() || state.mode === 'strip') return;
         if (e.button != null && e.button !== 0) return;
         e.preventDefault();
         const m = shellMetrics();
@@ -271,21 +319,19 @@
         drag = {
             pointerId: e.pointerId,
             usable: m.usable,
-            left: m.left,
             startX: e.clientX,
-            startRatio: m.usable > 0 ? clampNewsWidth(w, m.usable) / m.usable : 0.5,
+            startRatio: m.usable > 0 ? clampNewsWidth(w, m.usable) / m.usable : RAIL_RATIO,
         };
-        // 在新闻联播主视图（72%）上开始拖动：直接进入自定义分屏，从当前宽度接着拖
-        if (state.mode !== 'dual') {
+        // 宽屏模式下开始拖动：直接切到左侧栏（自定义），从当前宽度接着拖
+        if (state.mode !== 'rail') {
             rail.classList.remove('is-settling');
             clearTimeout(settleTimer);
             rail.style.removeProperty('--news-panel-w');
-            state.lastExpandedMode = 'dual';
-            state.mode = 'dual';
-            root.setAttribute('data-home-mode', 'dual');
+            state.mode = 'rail';
+            state.railCustom = true;
+            root.setAttribute('data-rail-custom', '1');
+            root.setAttribute('data-home-mode', 'rail');
             applyDragRatio(drag.startRatio);
-            saveState();
-            updateControls();
         }
         // 拖动期间不冻结 iframe：面板跟着列宽实时变（需求要「实时」），
         // 只关掉浏览器滚动锚定，松手后把页面滚回拖动前的位置
@@ -309,7 +355,6 @@
         rafId = requestAnimationFrame(() => {
             rafId = 0;
             if (!drag) return;
-            // 以拖动起点为基准计算新宽度，夹逼两条最小宽度后换算比例
             const dx = pendingX - drag.startX;
             const raw = drag.startRatio * drag.usable + dx;
             const w = clampNewsWidth(raw, drag.usable);
@@ -338,76 +383,68 @@
     splitter.addEventListener('pointercancel', endDrag);
     window.addEventListener('blur', () => endDrag());
     splitter.addEventListener('dblclick', () => {
-        if (!isDesktop() || state.mode === 'hot') return;
-        state.mode = 'dual';
-        state.lastExpandedMode = 'dual';
-        state.ratio = 0.5;
-        root.setAttribute('data-home-mode', 'dual');
-        root.style.setProperty('--home-ratio', '0.5');
-        holdPanel(expandedWidth('dual'));
+        if (!isDesktop() || state.mode === 'strip') return;
+        state.mode = 'rail';
+        state.ratio = RAIL_RATIO;
+        state.railCustom = false;
+        syncRoot();
+        holdPanel(expandedWidth('rail'));
         releasePanel();
         saveState();
         updateControls();
     });
 
-    // 键盘可用：左右方向键每次 2%，Shift 为 6%；Home/End 推到极限
+    // 键盘可用：左右方向键每次 2%，Shift 6%；Home/End 推到极限；切换档走 300ms 过渡
     splitter.addEventListener('keydown', (e) => {
-        if (!isDesktop() || state.mode === 'hot') return;
+        if (!isDesktop() || state.mode === 'strip') return;
+        const cur = state.mode === 'rail' && state.railCustom
+            ? state.ratio
+            : expandedWidth('rail') / Math.max(1, shellMetrics().usable);
         const step = e.shiftKey ? 0.06 : 0.02;
         let r = null;
-        if (e.key === 'ArrowLeft') r = state.ratio - step;
-        else if (e.key === 'ArrowRight') r = state.ratio + step;
+        if (e.key === 'ArrowLeft') r = cur - step;
+        else if (e.key === 'ArrowRight') r = cur + step;
         else if (e.key === 'Home') r = 0.05;
         else if (e.key === 'End') r = 0.95;
         if (r == null) return;
         e.preventDefault();
-        // 键盘步进与拖动一视同仁：不冻结 iframe，宽度实时跟手（自动 transition 300ms），
-        // 只锁滚动锚定，过渡结束后刷新 aria 数值
         beginScrollHold();
-        if (state.mode !== 'dual') {
-            state.mode = 'dual';
-            state.lastExpandedMode = 'dual';
-            root.setAttribute('data-home-mode', 'dual');
+        if (state.mode !== 'rail') {
+            state.mode = 'rail';
+            root.setAttribute('data-home-mode', 'rail');
         }
         applyDragRatio(r);
         releasePanel();
         saveState();
     });
 
-    /* ---------- 折叠 / 展开 ---------- */
+    /* ---------- 三档递进 / 折叠展开 ---------- */
     if (collapseBtn) {
         collapseBtn.addEventListener('click', () => {
-            // 折叠到热榜主视图：iframe 留在原地（只被窄条盖住），滚动位置与状态都不丢
-            applyMode('hot', { focus: strip });
+            // 收成窄条：iframe 留在原地（只被窄条盖住），滚动位置与状态都不丢
+            applyMode('strip', { focus: strip });
         });
     }
 
     if (strip) {
         strip.addEventListener('click', () => {
-            // 窄条点击展开：回到折叠前的展开态（新闻主视图或上次的自定义分屏比例）
-            const target = state.lastExpandedMode === 'dual' ? 'dual' : 'news';
-            applyMode(target, { focus: collapseBtn || newsMainBtn });
+            // 点窄条：递进到宽屏（窄条 → 宽屏 → 左侧栏 → 窄条）
+            applyMode('wide', { focus: newsMainBtn || collapseBtn });
         });
     }
 
     if (newsMainBtn) {
         newsMainBtn.addEventListener('click', () => {
-            if (state.mode === 'news') return;
-            if (state.mode === 'dual') state.lastExpandedMode = 'news';
-            applyMode('news', { focus: newsMainBtn });
+            // 递进：strip → wide → rail → strip
+            const next = state.mode === 'strip' ? 'wide' : (state.mode === 'wide' ? 'rail' : 'strip');
+            applyMode(next, { focus: next === 'strip' ? strip : newsMainBtn });
         });
     }
 
     if (hotViewBtn) {
         hotViewBtn.addEventListener('click', () => {
-            if (state.mode === 'hot') {
-                // 恢复双栏：回到折叠前的展开态（通常是双栏/自定义比例）
-                const target = state.lastExpandedMode === 'news' ? 'news' : 'dual';
-                applyMode(target);
-            } else {
-                if (state.mode !== 'hot') state.lastExpandedMode = state.mode;
-                applyMode('hot');
-            }
+            // 窄条 <-> 宽屏：从窄条展开到宽屏，展开态一键收成窄条
+            applyMode(state.mode === 'strip' ? 'wide' : 'strip');
         });
     }
 
@@ -427,16 +464,13 @@
 
     /* ---------- 初始化 ---------- */
     function init() {
-        root.setAttribute('data-home-mode', state.mode);
-        root.setAttribute('data-mobile-tab', state.mobileTab);
-        root.style.setProperty('--home-ratio', String(Math.round(state.ratio * 10000) / 10000));
+        syncRoot();
 
-        // 进页即为折叠态：给隐藏 iframe 一个稳定冻结宽度，避免窗口缩放时白重排；
+        // 进页即为窄条：给隐藏 iframe 一个稳定冻结宽度，避免窗口缩放时白重排；
         // 展开过之后这个变量会由 holdPanel 按实测宽度接管
-        if (state.mode === 'hot' && isDesktop()) {
-            const m = shellMetrics();
+        if (state.mode === 'strip' && isDesktop()) {
             // 直接写冻结宽度 + settling，不走 holdPanel：进页不该「记住」当时的滚动位置
-            rail.style.setProperty('--news-panel-w', clampNewsWidth(Math.round(m.usable * 0.72), m.usable) + 'px');
+            rail.style.setProperty('--news-panel-w', expandedWidth('wide') + 'px');
             rail.classList.add('is-settling');
             clearTimeout(settleTimer);
             settleTimer = setTimeout(() => {
@@ -451,9 +485,9 @@
         }
     }
 
-    // 折叠态下用户主动滚动过，展开时就不再跳回折叠前的位置
+    // 窄条期间用户主动滚动过，展开时就不再跳回收窄前的位置
     window.addEventListener('scroll', () => {
-        if (state.mode !== 'hot') return;
+        if (state.mode !== 'strip') return;
         if (document.body.classList.contains('is-switching')) return;
         stashScroll = null;
     }, { passive: true });
@@ -466,11 +500,11 @@
             resizeRaf = 0;
             if (drag) return;
             updateControls();
-            // 折叠态下窗口缩放：同步隐藏 iframe 的冻结宽度，免得下次展开时先闪一下旧宽度
+            // 窄条下窗口缩放：同步隐藏 iframe 的冻结宽度（宽屏宽度），免得下次展开先闪旧宽度
             clearTimeout(resizeTimer);
             resizeTimer = setTimeout(() => {
-                if (state.mode !== 'hot' || drag || !isDesktop()) return;
-                rail.style.setProperty('--news-panel-w', expandedWidth(state.lastExpandedMode) + 'px');
+                if (state.mode !== 'strip' || drag || !isDesktop()) return;
+                rail.style.setProperty('--news-panel-w', expandedWidth('wide') + 'px');
             }, 200);
         });
     });

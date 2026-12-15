@@ -718,9 +718,10 @@ main {
 
 /* ===== 首页双栏分屏 =====
    三种状态（html[data-home-mode]，localStorage: hot_layout_v1）：
-     news —— 新闻联播主视图（默认）：左 72%（热榜 28% 紧凑），两栏都展开
-     dual —— 自定义分屏：两栏按拖动后的比例展开，热榜完整密度
-     hot  —— 热榜主视图：新闻联播折成 48px 竖窄条（保留入口），热榜占满
+     wide  —— 宽屏模式（默认）：新闻联播 72%（热榜 28% 紧凑）
+     rail  —— 原版左侧一块：新闻联播约 25%（夹在 360~440px），热榜完整密度；可拖动加宽
+     strip —— 最窄窄条：新闻联播折成 48px 竖条（保留入口），热榜占满
+     三个模式按 strip → rail → wide 递进切换（宽屏再点回窄条）。
    左栏是 news.xhja.cn 的 iframe（带 ?embed=1，对方隐藏顶栏 / 页脚）；
    两栏各自滚动（iframe 内部滚动 + 页面滚动），切换布局不重建 iframe。
    <1024px：单栏 + 顶部标签切换，不强制并排。 */
@@ -769,21 +770,27 @@ body.is-splitting .news-frame { pointer-events: none; }
         transition: grid-template-columns 300ms cubic-bezier(0.22, 0.61, 0.36, 1);
     }
 
-    /* 三种状态宽度：clamp 同时兜住「新闻 >= 360px、热榜 >= 320px」两条下限；
-       dual 用 JS 写入的 --home-ratio（按实测宽度算，不跟视口硬绑定）。 */
-    html[data-home-mode="news"] .home-shell {
+    /* 三种模式宽度：clamp 同时兜住「新闻 >= 360px、热榜 >= 320px」两条下限；
+       rail 用 JS 写入的 --home-ratio（默认按 25% 夹到 360~440px，拖动后为用户宽度）。 */
+    html[data-home-mode="wide"] .home-shell {
         --rail-w: clamp(360px, calc((100% - 16px) * 0.72), calc(100% - 16px - 320px));
         --splitter-w: 16px;
     }
-    html[data-home-mode="dual"] .home-shell {
-        --rail-w: clamp(360px, calc((100% - 16px) * var(--home-ratio, 0.5)), calc(100% - 16px - 320px));
+    html[data-home-mode="rail"] .home-shell {
+        /* 最初那版左侧一块：原始 clamp(320px, 23vw, 440px)，这里保底 360px（之前定的最小新闻宽度） */
+        --rail-w: clamp(360px, 23vw, 440px);
         --splitter-w: 16px;
     }
-    html[data-home-mode="hot"] .home-shell {
+    html[data-home-mode="rail"][data-rail-custom="1"] .home-shell {
+        /* 在左侧栏模式里拖过分隔条：自定义宽度（比例来自 localStorage，最低 360 / 热榜最低 320） */
+        --rail-w: clamp(360px, calc((100% - 16px) * var(--home-ratio, 0.23)), calc(100% - 16px - 320px));
+        --splitter-w: 16px;
+    }
+    html[data-home-mode="strip"] .home-shell {
         --rail-w: 48px;
         --splitter-w: 0px;
     }
-    html[data-home-mode="hot"] .home-shell .splitter {
+    html[data-home-mode="strip"] .home-shell .splitter {
         display: block;
         pointer-events: none;
         opacity: 0;
@@ -808,7 +815,7 @@ body.is-splitting .news-frame { pointer-events: none; }
         transition: border-color 0.2s ease, box-shadow 0.2s ease;
     }
 
-    html[data-home-mode="hot"] .news-rail {
+    html[data-home-mode="strip"] .news-rail {
         position: sticky;
         border-radius: var(--radius-md);
         box-shadow: none;
@@ -818,7 +825,7 @@ body.is-splitting .news-frame { pointer-events: none; }
 
     /* 折叠状态：面板不销毁也不改宽（只是被 48px 窄条裁掉），iframe 的滚动位置与状态原样保留；
        窄条覆盖在左缘，始终可见可点。 */
-    html[data-home-mode="hot"] .news-rail-panel {
+    html[data-home-mode="strip"] .news-rail-panel {
         position: absolute;
         left: 0;
         top: 0;
@@ -828,7 +835,7 @@ body.is-splitting .news-frame { pointer-events: none; }
         flex: none;
         z-index: 0;
     }
-    html[data-home-mode="hot"] .news-strip {
+    html[data-home-mode="strip"] .news-strip {
         display: flex;
         position: absolute;
         left: 0;
@@ -916,7 +923,7 @@ body.is-splitting .news-frame { pointer-events: none; }
     border-bottom: 1px solid var(--border);
 }
 
-.news-rail-heading { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+.news-rail-heading { display: flex; align-items: baseline; gap: 8px; min-width: 0; flex: 1 1 auto; }
 
 .news-rail-title { font-size: 14.5px; font-weight: 700; color: var(--text); white-space: nowrap; }
 
@@ -925,6 +932,9 @@ body.is-splitting .news-frame { pointer-events: none; }
     color: var(--text-3);
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
 }
 
 .news-rail-actions { display: flex; align-items: center; gap: 6px; flex: 0 0 auto; }
@@ -954,6 +964,23 @@ body.is-splitting .news-frame { pointer-events: none; }
 
 .rail-btn:hover { color: var(--accent); border-color: var(--accent-border); background: var(--accent-soft); }
 .rail-btn[aria-pressed="true"] { color: var(--accent); border-color: var(--accent-border); background: var(--accent-soft); }
+
+/* 三档递进切换按钮（带文字标签，写明下一档） */
+.rail-mode-btn {
+    width: auto;
+    padding: 0 8px;
+    gap: 5px;
+    font-size: 11.5px;
+    font-weight: 600;
+    white-space: nowrap;
+}
+.rail-mode-btn svg { width: 13px; height: 13px; flex: 0 0 auto; }
+/* 图标跟着「下一档」走：宽屏 → 左侧栏（双栏图标）；左侧栏 / 窄条 → 宽屏（放大图标） */
+.rail-mode-btn .ico-rail,
+.rail-mode-btn .ico-news { display: none; }
+html[data-home-mode="wide"] .rail-mode-btn .ico-rail { display: inline; }
+html[data-home-mode="rail"] .rail-mode-btn .ico-news,
+html[data-home-mode="strip"] .rail-mode-btn .ico-news { display: inline; }
 
 .news-rail-body { flex: 1 1 auto; min-height: 0; }
 
@@ -1051,50 +1078,50 @@ body.is-splitting .news-frame { pointer-events: none; }
 /* 紧凑模式只在桌面分屏（>=1024px）生效：移动端单栏仍用正常密度 */
 @media (min-width: 1024px) {
     /* ---- 新闻联播主视图：右侧热榜紧凑模式（缩小卡片、间距、字号；每卡只露前 5 条） ---- */
-    html[data-home-mode="news"] .pane-right .hero { padding-top: 8px; padding-bottom: 10px; gap: 10px; }
-    html[data-home-mode="news"] .pane-right .hero h1 { font-size: 21px; }
-    html[data-home-mode="news"] .pane-right .hero-sub { margin-top: 4px; font-size: 12px; }
-    html[data-home-mode="news"] .pane-right .stat { padding: 0 10px; }
-    html[data-home-mode="news"] .pane-right .stat dd { font-size: 16px; }
-    html[data-home-mode="news"] .pane-right .stat dt { font-size: 10.5px; }
-    html[data-home-mode="news"] .pane-right .toolbar { padding-bottom: 8px; gap: 8px; }
-    html[data-home-mode="news"] .pane-right .search-box { height: 36px; flex-basis: 200px; }
-    html[data-home-mode="news"] .pane-right .search-box input { font-size: 12.5px; }
-    html[data-home-mode="news"] .pane-right .se-btn { height: 28px; padding: 0 10px; font-size: 11.5px; }
-    html[data-home-mode="news"] .pane-right .se-select { font-size: 11.5px; padding-left: 8px; }
-    html[data-home-mode="news"] .pane-right .toolbar-meta { font-size: 11px; }
-    html[data-home-mode="news"] .pane-right .filters { padding-top: 6px; padding-bottom: 6px; }
-    html[data-home-mode="news"] .pane-right .chip { height: 26px; padding: 0 9px; font-size: 11.5px; }
-    html[data-home-mode="news"] .pane-right .chip-n { font-size: 10px; margin-left: 4px; }
-    html[data-home-mode="news"] .pane-right .src-more { font-size: 11.5px; }
-    html[data-home-mode="news"] .pane-right .filter-status { padding-bottom: 8px; font-size: 11.5px; }
-    html[data-home-mode="news"] .pane-right .grid-wrap { padding-top: 2px; padding-bottom: 36px; }
-    html[data-home-mode="news"] .pane-right .hot-grid {
+    html[data-home-mode="wide"] .pane-right .hero { padding-top: 8px; padding-bottom: 10px; gap: 10px; }
+    html[data-home-mode="wide"] .pane-right .hero h1 { font-size: 21px; }
+    html[data-home-mode="wide"] .pane-right .hero-sub { margin-top: 4px; font-size: 12px; }
+    html[data-home-mode="wide"] .pane-right .stat { padding: 0 10px; }
+    html[data-home-mode="wide"] .pane-right .stat dd { font-size: 16px; }
+    html[data-home-mode="wide"] .pane-right .stat dt { font-size: 10.5px; }
+    html[data-home-mode="wide"] .pane-right .toolbar { padding-bottom: 8px; gap: 8px; }
+    html[data-home-mode="wide"] .pane-right .search-box { height: 36px; flex-basis: 200px; }
+    html[data-home-mode="wide"] .pane-right .search-box input { font-size: 12.5px; }
+    html[data-home-mode="wide"] .pane-right .se-btn { height: 28px; padding: 0 10px; font-size: 11.5px; }
+    html[data-home-mode="wide"] .pane-right .se-select { font-size: 11.5px; padding-left: 8px; }
+    html[data-home-mode="wide"] .pane-right .toolbar-meta { font-size: 11px; }
+    html[data-home-mode="wide"] .pane-right .filters { padding-top: 6px; padding-bottom: 6px; }
+    html[data-home-mode="wide"] .pane-right .chip { height: 26px; padding: 0 9px; font-size: 11.5px; }
+    html[data-home-mode="wide"] .pane-right .chip-n { font-size: 10px; margin-left: 4px; }
+    html[data-home-mode="wide"] .pane-right .src-more { font-size: 11.5px; }
+    html[data-home-mode="wide"] .pane-right .filter-status { padding-bottom: 8px; font-size: 11.5px; }
+    html[data-home-mode="wide"] .pane-right .grid-wrap { padding-top: 2px; padding-bottom: 36px; }
+    html[data-home-mode="wide"] .pane-right .hot-grid {
         grid-template-columns: minmax(0, 1fr);
         gap: 10px;
     }
-    html[data-home-mode="news"] .pane-right .hot-card { border-radius: 9px; }
-    html[data-home-mode="news"] .pane-right .card-head { gap: 7px; padding: 8px 10px; }
-    html[data-home-mode="news"] .pane-right .card-icon { width: 16px; height: 16px; }
-    html[data-home-mode="news"] .pane-right .card-title { font-size: 13px; }
-    html[data-home-mode="news"] .pane-right .card-badge { font-size: 10px; padding: 0 5px; }
-    html[data-home-mode="news"] .pane-right .card-count { font-size: 10.5px; }
-    html[data-home-mode="news"] .pane-right .card-body { padding: 3px 3px 4px; }
-    html[data-home-mode="news"] .pane-right .hot-row {
+    html[data-home-mode="wide"] .pane-right .hot-card { border-radius: 9px; }
+    html[data-home-mode="wide"] .pane-right .card-head { gap: 7px; padding: 8px 10px; }
+    html[data-home-mode="wide"] .pane-right .card-icon { width: 16px; height: 16px; }
+    html[data-home-mode="wide"] .pane-right .card-title { font-size: 13px; }
+    html[data-home-mode="wide"] .pane-right .card-badge { font-size: 10px; padding: 0 5px; }
+    html[data-home-mode="wide"] .pane-right .card-count { font-size: 10.5px; }
+    html[data-home-mode="wide"] .pane-right .card-body { padding: 3px 3px 4px; }
+    html[data-home-mode="wide"] .pane-right .hot-row {
         grid-template-columns: 16px minmax(0, 1fr) auto;
         gap: 6px;
         padding: 3px 7px;
     }
-    html[data-home-mode="news"] .pane-right .rank { min-width: 16px; height: 16px; font-size: 10px; border-radius: 3px; }
-    html[data-home-mode="news"] .pane-right .row-title { font-size: 12.2px; line-height: 1.4; }
-    html[data-home-mode="news"] .pane-right .row-chip { font-size: 9.5px; line-height: 13px; padding: 0 3px; margin-left: 4px; }
-    html[data-home-mode="news"] .pane-right .row-hot { font-size: 10.5px; line-height: 1.5; }
-    html[data-home-mode="news"] .pane-right .card-foot { padding: 5px 10px 6px; font-size: 10.5px; }
-    html[data-home-mode="news"] .pane-right .card-foot .expand { font-size: 10.5px; padding: 1px 6px; }
-    html[data-home-mode="news"] .pane-right .boards-foot { padding-top: 18px; padding-bottom: 30px; }
-    html[data-home-mode="news"] .pane-right .foot-title { font-size: 12px; margin-bottom: 10px; }
-    html[data-home-mode="news"] .pane-right .board-nav a { font-size: 11.5px; padding: 3px 8px; }
-    html[data-home-mode="news"] .pane-right .foot-note { font-size: 11px; line-height: 1.7; margin-top: 10px; }
+    html[data-home-mode="wide"] .pane-right .rank { min-width: 16px; height: 16px; font-size: 10px; border-radius: 3px; }
+    html[data-home-mode="wide"] .pane-right .row-title { font-size: 12.2px; line-height: 1.4; }
+    html[data-home-mode="wide"] .pane-right .row-chip { font-size: 9.5px; line-height: 13px; padding: 0 3px; margin-left: 4px; }
+    html[data-home-mode="wide"] .pane-right .row-hot { font-size: 10.5px; line-height: 1.5; }
+    html[data-home-mode="wide"] .pane-right .card-foot { padding: 5px 10px 6px; font-size: 10.5px; }
+    html[data-home-mode="wide"] .pane-right .card-foot .expand { font-size: 10.5px; padding: 1px 6px; }
+    html[data-home-mode="wide"] .pane-right .boards-foot { padding-top: 18px; padding-bottom: 30px; }
+    html[data-home-mode="wide"] .pane-right .foot-title { font-size: 12px; margin-bottom: 10px; }
+    html[data-home-mode="wide"] .pane-right .board-nav a { font-size: 11.5px; padding: 3px 8px; }
+    html[data-home-mode="wide"] .pane-right .foot-note { font-size: 11px; line-height: 1.7; margin-top: 10px; }
 }
 
 /* ---- 窄屏 / 平板 / 手机（<1024px）：单栏 + 顶部标签切换 ---- */
