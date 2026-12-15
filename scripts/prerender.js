@@ -34,6 +34,7 @@ const path = require('path');
 /* ------------------------------------------------------------------ */
 
 const SITE = 'https://hot.xhja.cn';
+const NEWS_SITE = 'https://news.xhja.cn';
 /* ⚠ 对外地址一律不带 .html。
    阿里云 ESA 的 Pages 开了「自动去除 .html」：访问 /boards.html 会 307 跳到
    /boards，而 /boards 直接 200。所以 canonical / sitemap / 站内链接 / JSON-LD
@@ -564,7 +565,7 @@ function shell(opts) {
 /* ------------------------------------------------------------------ */
 
 /* 1. 首页：把预渲染内容填进源 index.html 的锚点 */
-function renderIndex(template, data, sources, cfg, tax) {
+function renderIndex(template, data, sources, cfg, tax, news) {
     const updated = data.updated;
     const ok = sources.filter((s) => s.ok).length;
     const items = sources.reduce((n, s) => n + (s.ok ? (s.items || []).length : 0), 0);
@@ -602,6 +603,14 @@ function renderIndex(template, data, sources, cfg, tax) {
         `<nav class="board-nav" id="boardNav" aria-label="全部榜单导航">${boardNavHTML(sources, null)}</nav>`);
     rel('<!--PRERENDER:ITEMLIST-->',
         `<script type="application/ld+json">${JSON.stringify(indexItemListLD(sources))}</script>`);
+
+    // 左栏新闻联播：data/news.json 拿不到就退回 today（日期取今天，不写死某一期）
+    const newsDate = (news && /^\d{4}-\d{2}-\d{2}$/.test(news.date || ''))
+        ? news.date : new Date().toISOString().slice(0, 10);
+    const newsUrl = (news && /^https:\/\/news\.xhja\.cn\/xwlb\/\d{4}-\d{2}-\d{2}$/.test(news.url || ''))
+        ? news.url : (NEWS_SITE + '/xwlb/' + newsDate);
+    html = html.split('__NEWS_DATE__').join(esc(newsDate));
+    html = html.split('__NEWS_URL__').join(esc(newsUrl));
 
     // 年份用正则换，避免跨年时写死锚点失效
     const yearRe = /<span id="year">\d{4}<\/span>/;
@@ -1167,7 +1176,8 @@ function run(opts) {
 
     // 1) 首页
     const tpl = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
-    const indexHTML = renderIndex(tpl, data, sources, cfg, tax);
+    const news = readJSON(path.join(root, 'data', 'news.json'), null);
+    const indexHTML = renderIndex(tpl, data, sources, cfg, tax, news);
     write(path.join(dist, 'index.html'), indexHTML);
     stats.index = 1;
 

@@ -45,7 +45,7 @@
 <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
     <link rel="stylesheet" href="assets/style.css">
 </head>
-<body>
+<body class="home">
     <a class="skip-link" href="#hotGrid">跳到热榜内容</a>
 
     <header class="site-header" id="siteHeader">
@@ -79,7 +79,24 @@
         <div class="loadbar" id="loadbar" hidden><span></span></div>
     </header>
 
-    <main>
+    <main class="home-shell">
+        <!-- 左栏：新闻联播（iframe 嵌入 news.xhja.cn，带 ?embed=1 让对方隐藏顶栏 / 页脚）。
+             下面的日期 / 链接是占位符，构建期由 scripts/prerender.js 按 data/news.json
+             （scripts/fetch_news_rail.py 从 news.xhja.cn/xwlb/index.json 抓的最新一期）替换。 -->
+        <aside class="news-rail" id="newsRail" aria-label="新闻联播">
+            <div class="news-rail-head">
+                <div class="news-rail-heading">
+                    <span class="news-rail-title">新闻联播</span>
+                    <span class="news-rail-date" id="newsRailDate">__NEWS_DATE__</span>
+                </div>
+                <a class="news-rail-more" id="newsRailMore" href="__NEWS_URL__" target="_blank" rel="noopener noreferrer">完整页面<span aria-hidden="true"> ↗</span></a>
+            </div>
+            <div class="news-rail-body">
+                <iframe class="news-frame" id="newsFrame" src="__NEWS_URL__?embed=1" title="新闻联播 __NEWS_DATE__" loading="lazy" referrerpolicy="no-referrer-when-downgrade"></iframe>
+            </div>
+        </aside>
+
+        <div class="pane-right">
         <!-- 标题 + 数据概览 -->
         <section class="hero">
             <div class="hero-text">
@@ -161,6 +178,7 @@
             <nav class="board-nav" id="boardNav" hidden aria-label="全部榜单导航"></nav>
             <p class="foot-note">今日热榜聚合的均为各平台公开榜单，本站只做抓取、合并与索引，点击任一条目跳转至原平台页面。</p>
         </section>
+        </div>
     </main>
 
     <footer class="site-footer">

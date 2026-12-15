@@ -152,7 +152,8 @@ def main():
         if '正在加载各平台榜单' in idx:
             problems.append('首页仍残留空壳文案「正在加载各平台榜单…」')
         print(f'首页可见正文 : {n} 字符（改造前 176）')
-        print(f'首页卡片数   : {idx.count("class=\"hot-card\"")}')
+        n_cards = idx.count('class="hot-card"')
+        print(f'首页卡片数   : {n_cards}')
 
     # sitemap
     sm_path = os.path.join(DIST, 'sitemap.xml')

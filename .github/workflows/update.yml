@@ -34,6 +34,10 @@ jobs:
       - name: Fetch hot list
         run: python scripts/fetch_hot.py
 
+      - name: Fetch 新闻联播左栏最新一期
+        continue-on-error: true
+        run: python scripts/fetch_news_rail.py
+
       - name: Report result
         run: |
           python - <<'PY'
@@ -49,7 +53,7 @@ jobs:
         run: |
           git config user.name  "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add data/hot.json data/archive
+          git add data/hot.json data/archive data/news.json
           if git diff --staged --quiet; then
             echo "数据无变化，跳过提交"
           else

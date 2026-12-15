@@ -710,6 +710,109 @@ main {
     .hot-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
 }
 
+/* ===== 首页宽屏双栏：左栏嵌新闻联播，右栏放热榜 =====
+   1280px 以下保持原来的单栏（窄屏塞两栏会把卡片挤成一条）。
+   左栏是 news.xhja.cn 的 iframe（带 ?embed=1，对方隐藏顶栏 / 页脚），
+   整栏 sticky 贴在视口里、内部自己滚动：右栏翻热榜时左边新闻一直看得见。 */
+body.home { --home-maxw: 2200px; }
+
+.home-shell { padding-top: var(--header-h); padding-left: 0; padding-right: 0; padding-bottom: 0; }
+
+.news-rail { display: none; }
+
+@media (min-width: 1280px) {
+    .home-shell {
+        display: grid;
+        grid-template-columns: clamp(320px, 23vw, 440px) minmax(0, 1fr);
+        gap: 28px;
+        align-items: start;
+        max-width: var(--home-maxw, 2200px);
+        margin: 0 auto;
+        padding: var(--header-h) var(--pad) 0;
+    }
+
+    .news-rail {
+        display: flex;
+        flex-direction: column;
+        position: sticky;
+        top: calc(var(--header-h) + 18px);
+        margin-top: 18px;
+        height: calc(100vh - var(--header-h) - 36px);
+        min-height: 480px;
+        border: 1px solid var(--border);
+        border-radius: var(--radius-lg);
+        background: var(--surface);
+        box-shadow: var(--shadow);
+        overflow: hidden;
+    }
+
+    .pane-right { min-width: 0; }
+
+    /* 两栏时右侧各区块不再自己居中 / 留边，由 .home-shell 统一给左右内边距 */
+    .pane-right > .hero,
+    .pane-right > .toolbar,
+    .pane-right > .filters,
+    .pane-right > .filter-status,
+    .pane-right > .grid-wrap,
+    .pane-right > .boards-foot {
+        max-width: none;
+        margin-left: 0;
+        margin-right: 0;
+        padding-left: 0;
+        padding-right: 0;
+    }
+
+    .pane-right > .hero { padding-top: 18px; }
+
+    body.home .header-inner,
+    body.home .footer-inner { max-width: var(--home-maxw, 2200px); }
+}
+
+/* 超宽屏：右栏也更宽，4 列会把卡片拉长，加一列 */
+@media (min-width: 2000px) {
+    .pane-right .hot-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+}
+
+.news-rail-head {
+    flex: 0 0 auto;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 11px 14px;
+    border-bottom: 1px solid var(--border);
+}
+
+.news-rail-heading { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+
+.news-rail-title { font-size: 14.5px; font-weight: 700; color: var(--text); white-space: nowrap; }
+
+.news-rail-date {
+    font-size: 12px;
+    color: var(--text-3);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+
+.news-rail-more {
+    flex: 0 0 auto;
+    font-size: 12px;
+    color: var(--accent);
+    white-space: nowrap;
+}
+
+.news-rail-more:hover { text-decoration: underline; }
+
+.news-rail-body { flex: 1 1 auto; min-height: 0; }
+
+.news-frame {
+    display: block;
+    width: 100%;
+    height: 100%;
+    border: 0;
+    background: transparent;
+}
+
 /* ===== 榜单卡片 ===== */
 .hot-card {
     display: flex;
