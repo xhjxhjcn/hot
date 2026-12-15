@@ -682,12 +682,16 @@ main {
 
 .filter-status strong { color: var(--text); font-weight: 650; }
 
-/* ===== 网格 ===== */
+/* ===== 网格：卡片列数按「所在栏宽度」自适应（容器查询），不跟视口走 =====
+   分屏后右栏可能只有 320px（新闻联播主视图紧凑模式）或 1500px（热榜主视图），
+   按视口断点会错得离谱，所以交给 .grid-wrap 这个容器。 */
 .grid-wrap {
     max-width: var(--maxw);
     margin: 0 auto;
     padding: 4px var(--pad) 56px;
 }
+
+.home-shell .grid-wrap { container: hotgrid / inline-size; }
 
 .hot-grid {
     display: grid;
@@ -696,40 +700,96 @@ main {
     align-items: start;
 }
 
-@media (min-width: 960px) {
+@container hotgrid (min-width: 620px) {
     .hot-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
 }
 
-@media (min-width: 1360px) {
+@container hotgrid (min-width: 1000px) {
     .hot-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; }
 }
 
-/* 1920 级别的屏幕上 3 列会把卡片拉到 600px 宽，一行只放得下一条标题，反而更费眼；
-   这里放到 4 列。1440（验收宽度）仍是 3 列。 */
-@media (min-width: 1600px) {
+@container hotgrid (min-width: 1400px) {
     .hot-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
 }
 
-/* ===== 首页宽屏双栏：左栏嵌新闻联播，右栏放热榜 =====
-   1280px 以下保持原来的单栏（窄屏塞两栏会把卡片挤成一条）。
-   左栏是 news.xhja.cn 的 iframe（带 ?embed=1，对方隐藏顶栏 / 页脚），
-   整栏 sticky 贴在视口里、内部自己滚动：右栏翻热榜时左边新闻一直看得见。 */
+@container hotgrid (min-width: 1820px) {
+    .hot-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+}
+
+/* ===== 首页双栏分屏 =====
+   三种状态（html[data-home-mode]，localStorage: hot_layout_v1）：
+     news —— 新闻联播主视图（默认）：左 72%（热榜 28% 紧凑），两栏都展开
+     dual —— 自定义分屏：两栏按拖动后的比例展开，热榜完整密度
+     hot  —— 热榜主视图：新闻联播折成 48px 竖窄条（保留入口），热榜占满
+   左栏是 news.xhja.cn 的 iframe（带 ?embed=1，对方隐藏顶栏 / 页脚）；
+   两栏各自滚动（iframe 内部滚动 + 页面滚动），切换布局不重建 iframe。
+   <1024px：单栏 + 顶部标签切换，不强制并排。 */
 body.home { --home-maxw: 2200px; }
 
-.home-shell { padding-top: var(--header-h); padding-left: 0; padding-right: 0; padding-bottom: 0; }
+.home-shell {
+    padding-top: var(--header-h);
+    padding-left: 0;
+    padding-right: 0;
+    padding-bottom: 0;
+}
+
+.mobile-tabs { display: none; }
 
 .news-rail { display: none; }
 
-@media (min-width: 1280px) {
+.splitter { display: none; }
+
+.news-strip { display: none; }
+
+/* 拖动 / 切换布局期间：关掉浏览器滚动锚定（scroll anchoring）。
+   两栏宽度一变，热榜网格会重排（页面高度随之变化），浏览器为了「锚点不动」会偷偷补偿
+   window.scrollY，表现为「点一下布局，页面上下乱跳」；这里统一关掉，切换完再按原scrollTop
+   恢复（超出新页面高度的部分自然夹到底部）。 */
+html.is-splitting,
+html.is-switching,
+body.is-splitting,
+body.is-switching { overflow-anchor: none; }
+
+/* 拖动分隔条时：全局列宽光标、禁选中；iframe 失能指针，避免指针进入 iframe 后丢失拖动 */
+body.is-splitting { cursor: col-resize; }
+body.is-splitting, body.is-splitting * { -webkit-user-select: none !important; user-select: none !important; }
+body.is-splitting .news-frame { pointer-events: none; }
+
+/* ---- 桌面端（>=1024px）双栏 ---- */
+@media (min-width: 1024px) {
     .home-shell {
+        --rail-w: clamp(360px, calc((100% - 16px) * 0.72), calc(100% - 16px - 320px));
+        --splitter-w: 16px;
         display: grid;
-        grid-template-columns: clamp(320px, 23vw, 440px) minmax(0, 1fr);
-        gap: 28px;
+        grid-template-columns: var(--rail-w) var(--splitter-w) minmax(0, 1fr);
         align-items: start;
         max-width: var(--home-maxw, 2200px);
         margin: 0 auto;
         padding: var(--header-h) var(--pad) 0;
+        transition: grid-template-columns 300ms cubic-bezier(0.22, 0.61, 0.36, 1);
     }
+
+    /* 三种状态宽度：clamp 同时兜住「新闻 >= 360px、热榜 >= 320px」两条下限；
+       dual 用 JS 写入的 --home-ratio（按实测宽度算，不跟视口硬绑定）。 */
+    html[data-home-mode="news"] .home-shell {
+        --rail-w: clamp(360px, calc((100% - 16px) * 0.72), calc(100% - 16px - 320px));
+        --splitter-w: 16px;
+    }
+    html[data-home-mode="dual"] .home-shell {
+        --rail-w: clamp(360px, calc((100% - 16px) * var(--home-ratio, 0.5)), calc(100% - 16px - 320px));
+        --splitter-w: 16px;
+    }
+    html[data-home-mode="hot"] .home-shell {
+        --rail-w: 48px;
+        --splitter-w: 0px;
+    }
+    html[data-home-mode="hot"] .home-shell .splitter {
+        display: block;
+        pointer-events: none;
+        opacity: 0;
+        min-height: 0;
+    }
+    .home-shell.is-resizing { transition: none; }
 
     .news-rail {
         display: flex;
@@ -739,11 +799,80 @@ body.home { --home-maxw: 2200px; }
         margin-top: 18px;
         height: calc(100vh - var(--header-h) - 36px);
         min-height: 480px;
+        min-width: 0;
         border: 1px solid var(--border);
         border-radius: var(--radius-lg);
         background: var(--surface);
         box-shadow: var(--shadow);
         overflow: hidden;
+        transition: border-color 0.2s ease, box-shadow 0.2s ease;
+    }
+
+    html[data-home-mode="hot"] .news-rail {
+        position: sticky;
+        border-radius: var(--radius-md);
+        box-shadow: none;
+    }
+
+    .news-rail-panel { min-height: 0; }
+
+    /* 折叠状态：面板不销毁也不改宽（只是被 48px 窄条裁掉），iframe 的滚动位置与状态原样保留；
+       窄条覆盖在左缘，始终可见可点。 */
+    html[data-home-mode="hot"] .news-rail-panel {
+        position: absolute;
+        left: 0;
+        top: 0;
+        bottom: 0;
+        width: var(--news-panel-w, 70vw);
+        height: 100%;
+        flex: none;
+        z-index: 0;
+    }
+    html[data-home-mode="hot"] .news-strip {
+        display: flex;
+        position: absolute;
+        left: 0;
+        top: 0;
+        bottom: 0;
+        width: 100%;
+        z-index: 2;
+        background: var(--surface);
+    }
+
+    /* 切换布局的 300ms 过渡期间：iframe 面板钉在冻结宽度上（外框裁剪过渡），
+       不让 iframe 每帧随轨道重排 —— 保持内部滚动位置、不闪烁 */
+    .news-rail.is-settling .news-rail-panel {
+        position: absolute;
+        left: 0;
+        top: 0;
+        bottom: 0;
+        width: var(--news-panel-w, 70vw);
+        height: 100%;
+        flex: 0 0 auto;
+        z-index: 1;
+    }
+
+    .news-strip {
+        display: none;
+        flex-direction: column;
+        align-items: center;
+        gap: 10px;
+        padding: 16px 0;
+        color: var(--text-2);
+        transition: background-color 0.18s ease, color 0.18s ease;
+    }
+
+    .news-strip:hover { background: var(--accent-soft); color: var(--accent); }
+
+    .news-strip-icon { display: inline-flex; transition: transform 0.2s ease; }
+    .news-strip:hover .news-strip-icon { transform: translateX(2px); }
+
+    .news-strip-text {
+        writing-mode: vertical-rl;
+        letter-spacing: 0.35em;
+        font-size: 13px;
+        font-weight: 700;
+        white-space: nowrap;
     }
 
     .pane-right { min-width: 0; }
@@ -762,15 +891,19 @@ body.home { --home-maxw: 2200px; }
         padding-right: 0;
     }
 
-    .pane-right > .hero { padding-top: 18px; }
+    .pane-right > .hero { padding-top: 10px; }
 
     body.home .header-inner,
     body.home .footer-inner { max-width: var(--home-maxw, 2200px); }
 }
 
-/* 超宽屏：右栏也更宽，4 列会把卡片拉长，加一列 */
-@media (min-width: 2000px) {
-    .pane-right .hot-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.news-rail-panel {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    min-width: 0;
+    flex: 1 1 auto;
+    width: 100%;
 }
 
 .news-rail-head {
@@ -794,6 +927,8 @@ body.home { --home-maxw: 2200px; }
     white-space: nowrap;
 }
 
+.news-rail-actions { display: flex; align-items: center; gap: 6px; flex: 0 0 auto; }
+
 .news-rail-more {
     flex: 0 0 auto;
     font-size: 12px;
@@ -803,6 +938,23 @@ body.home { --home-maxw: 2200px; }
 
 .news-rail-more:hover { text-decoration: underline; }
 
+.rail-btn {
+    flex: 0 0 auto;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 28px;
+    border-radius: 7px;
+    border: 1px solid var(--border-input);
+    background: var(--surface);
+    color: var(--text-2);
+    transition: color 0.15s ease, border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.rail-btn:hover { color: var(--accent); border-color: var(--accent-border); background: var(--accent-soft); }
+.rail-btn[aria-pressed="true"] { color: var(--accent); border-color: var(--accent-border); background: var(--accent-soft); }
+
 .news-rail-body { flex: 1 1 auto; min-height: 0; }
 
 .news-frame {
@@ -811,6 +963,222 @@ body.home { --home-maxw: 2200px; }
     height: 100%;
     border: 0;
     background: transparent;
+}
+
+/* ---- 分隔条：轻量、只在悬停 / 拖动时显形 ---- */
+.splitter {
+    display: block;
+    position: sticky;
+    top: calc(var(--header-h) + 18px);
+    width: 100%;
+    align-self: start;
+    height: calc(100vh - var(--header-h) - 36px);
+    min-height: 480px;
+    margin-top: 18px;
+    cursor: col-resize;
+    touch-action: none;
+    -webkit-user-select: none;
+    user-select: none;
+}
+
+.splitter::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 50%;
+    width: 1px;
+    transform: translateX(-50%);
+    background: var(--border);
+    opacity: 0.55;
+    transition: background-color 0.18s ease, opacity 0.18s ease;
+}
+
+.splitter::after {
+    content: '';
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 4px;
+    height: 40px;
+    margin: -20px 0 0 -2px;
+    border-radius: 999px;
+    background: var(--border-strong);
+    opacity: 0.55;
+    transition: background-color 0.18s ease, opacity 0.18s ease;
+}
+
+.splitter:hover::before,
+.splitter:focus-visible::before { background: var(--accent-border); opacity: 1; }
+
+.splitter:hover::after,
+.splitter:focus-visible::after,
+.splitter.is-dragging::after { background: var(--accent); opacity: 0.9; }
+
+.splitter:focus-visible { outline: none; }
+
+/* ---- 右栏顶部布局控制 ---- */
+.pane-bar {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 8px;
+    padding: 10px 0 0;
+}
+
+.layout-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 30px;
+    padding: 0 10px;
+    border-radius: 8px;
+    border: 1px solid var(--border-input);
+    background: var(--surface);
+    color: var(--text-2);
+    font-size: 12px;
+    font-weight: 500;
+    white-space: nowrap;
+    transition: color 0.15s ease, border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.layout-btn:hover { color: var(--accent); border-color: var(--accent-border); background: var(--accent-soft); }
+.layout-btn[aria-pressed="true"] { color: var(--accent); border-color: var(--accent-border); background: var(--accent-soft); }
+.layout-btn .ico-dual { display: none; }
+.layout-btn.is-restore .ico-expand { display: none; }
+.layout-btn.is-restore .ico-dual { display: inline; }
+
+/* 紧凑模式只在桌面分屏（>=1024px）生效：移动端单栏仍用正常密度 */
+@media (min-width: 1024px) {
+    /* ---- 新闻联播主视图：右侧热榜紧凑模式（缩小卡片、间距、字号；每卡只露前 5 条） ---- */
+    html[data-home-mode="news"] .pane-right .hero { padding-top: 8px; padding-bottom: 10px; gap: 10px; }
+    html[data-home-mode="news"] .pane-right .hero h1 { font-size: 21px; }
+    html[data-home-mode="news"] .pane-right .hero-sub { margin-top: 4px; font-size: 12px; }
+    html[data-home-mode="news"] .pane-right .stat { padding: 0 10px; }
+    html[data-home-mode="news"] .pane-right .stat dd { font-size: 16px; }
+    html[data-home-mode="news"] .pane-right .stat dt { font-size: 10.5px; }
+    html[data-home-mode="news"] .pane-right .toolbar { padding-bottom: 8px; gap: 8px; }
+    html[data-home-mode="news"] .pane-right .search-box { height: 36px; flex-basis: 200px; }
+    html[data-home-mode="news"] .pane-right .search-box input { font-size: 12.5px; }
+    html[data-home-mode="news"] .pane-right .se-btn { height: 28px; padding: 0 10px; font-size: 11.5px; }
+    html[data-home-mode="news"] .pane-right .se-select { font-size: 11.5px; padding-left: 8px; }
+    html[data-home-mode="news"] .pane-right .toolbar-meta { font-size: 11px; }
+    html[data-home-mode="news"] .pane-right .filters { padding-top: 6px; padding-bottom: 6px; }
+    html[data-home-mode="news"] .pane-right .chip { height: 26px; padding: 0 9px; font-size: 11.5px; }
+    html[data-home-mode="news"] .pane-right .chip-n { font-size: 10px; margin-left: 4px; }
+    html[data-home-mode="news"] .pane-right .src-more { font-size: 11.5px; }
+    html[data-home-mode="news"] .pane-right .filter-status { padding-bottom: 8px; font-size: 11.5px; }
+    html[data-home-mode="news"] .pane-right .grid-wrap { padding-top: 2px; padding-bottom: 36px; }
+    html[data-home-mode="news"] .pane-right .hot-grid {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 10px;
+    }
+    html[data-home-mode="news"] .pane-right .hot-card { border-radius: 9px; }
+    html[data-home-mode="news"] .pane-right .card-head { gap: 7px; padding: 8px 10px; }
+    html[data-home-mode="news"] .pane-right .card-icon { width: 16px; height: 16px; }
+    html[data-home-mode="news"] .pane-right .card-title { font-size: 13px; }
+    html[data-home-mode="news"] .pane-right .card-badge { font-size: 10px; padding: 0 5px; }
+    html[data-home-mode="news"] .pane-right .card-count { font-size: 10.5px; }
+    html[data-home-mode="news"] .pane-right .card-body { padding: 3px 3px 4px; }
+    html[data-home-mode="news"] .pane-right .hot-row {
+        grid-template-columns: 16px minmax(0, 1fr) auto;
+        gap: 6px;
+        padding: 3px 7px;
+    }
+    html[data-home-mode="news"] .pane-right .rank { min-width: 16px; height: 16px; font-size: 10px; border-radius: 3px; }
+    html[data-home-mode="news"] .pane-right .row-title { font-size: 12.2px; line-height: 1.4; }
+    html[data-home-mode="news"] .pane-right .row-chip { font-size: 9.5px; line-height: 13px; padding: 0 3px; margin-left: 4px; }
+    html[data-home-mode="news"] .pane-right .row-hot { font-size: 10.5px; line-height: 1.5; }
+    html[data-home-mode="news"] .pane-right .card-foot { padding: 5px 10px 6px; font-size: 10.5px; }
+    html[data-home-mode="news"] .pane-right .card-foot .expand { font-size: 10.5px; padding: 1px 6px; }
+    html[data-home-mode="news"] .pane-right .boards-foot { padding-top: 18px; padding-bottom: 30px; }
+    html[data-home-mode="news"] .pane-right .foot-title { font-size: 12px; margin-bottom: 10px; }
+    html[data-home-mode="news"] .pane-right .board-nav a { font-size: 11.5px; padding: 3px 8px; }
+    html[data-home-mode="news"] .pane-right .foot-note { font-size: 11px; line-height: 1.7; margin-top: 10px; }
+}
+
+/* ---- 窄屏 / 平板 / 手机（<1024px）：单栏 + 顶部标签切换 ---- */
+@media (max-width: 1023.98px) {
+    .home-shell {
+        display: block;
+        max-width: var(--maxw);
+        margin: 0 auto;
+    }
+
+    .mobile-tabs {
+        display: flex;
+        gap: 6px;
+        position: sticky;
+        top: var(--header-h);
+        z-index: 95;
+        padding: 8px var(--pad);
+        background: color-mix(in srgb, var(--bg) 92%, transparent);
+        backdrop-filter: blur(10px);
+        -webkit-backdrop-filter: blur(10px);
+        border-bottom: 1px solid var(--border);
+    }
+
+    @supports not (background: color-mix(in srgb, red 50%, blue)) {
+        .mobile-tabs { background: var(--bg); }
+    }
+
+    .mobile-tab {
+        flex: 1 1 0;
+        height: 38px;
+        border-radius: 8px;
+        border: 1px solid var(--border);
+        background: var(--surface);
+        color: var(--text-2);
+        font-size: 13px;
+        font-weight: 600;
+        transition: color 0.15s ease, border-color 0.15s ease, background-color 0.15s ease;
+    }
+
+    .mobile-tab:hover { border-color: var(--border-strong); color: var(--text); }
+
+    .mobile-tab[aria-selected="true"] {
+        color: var(--accent);
+        border-color: var(--accent-border);
+        background: var(--accent-soft);
+    }
+
+    .mobile-reset {
+        flex: 0 0 38px;
+        width: 38px;
+        height: 38px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        border-radius: 8px;
+        border: 1px solid var(--border);
+        background: var(--surface);
+        color: var(--text-3);
+        transition: color 0.15s ease, border-color 0.15s ease;
+    }
+
+    .mobile-reset:hover { color: var(--accent); border-color: var(--accent-border); }
+
+    .splitter { display: none !important; }
+    .pane-bar { display: none; }
+    .news-rail-actions .rail-btn { display: none; }
+
+    .news-rail {
+        display: none;
+        flex-direction: column;
+        margin: 12px var(--pad) 0;
+        height: calc(100vh - var(--header-h) - 68px);
+        min-height: 420px;
+        border: 1px solid var(--border);
+        border-radius: var(--radius-lg);
+        background: var(--surface);
+        box-shadow: var(--shadow);
+        overflow: hidden;
+    }
+
+    html[data-mobile-tab="news"] .home-shell .news-rail { display: flex; }
+    html[data-mobile-tab="news"] .home-shell .pane-right { display: none; }
+    html[data-mobile-tab="hot"] .home-shell .news-rail { display: none; }
+    html[data-mobile-tab="hot"] .home-shell .pane-right { display: block; }
 }
 
 /* ===== 榜单卡片 ===== */
