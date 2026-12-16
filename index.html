@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="zh-CN" data-home-mode="wide" data-mobile-tab="hot">
+<html lang="zh-CN" data-home-mode="2" data-mobile-tab="hot">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
@@ -50,20 +50,17 @@
         var d = document.documentElement;
         try {
             var s = JSON.parse(localStorage.getItem('hot_layout_v1') || '{}') || {};
-            var m = (s.mode === 'strip' || s.mode === 'rail' || s.mode === 'wide') ? s.mode : 'wide';
-            // 兼容旧状态值（hot=窄条 / dual=自定义分屏 / news=宽屏）
-            if (s.mode === 'hot') m = 'strip';
-            if (s.mode === 'dual') { m = 'rail'; s.railCustom = true; }
-            if (s.mode === 'news') m = 'wide';
+            // 档位：1 最窄、2 默认、3 最宽（宽屏占 72%）
+            var m = (s.mode === '1' || s.mode === '2' || s.mode === '3') ? s.mode : '2';
+            // 兼容旧状态值：strip/hot / rail/dual / wide/news
+            if (s.mode === 'strip' || s.mode === 'hot') m = '1';
+            if (s.mode === 'rail' || s.mode === 'dual') m = '2';
+            if (s.mode === 'wide' || s.mode === 'news') m = '3';
             var t = (s.mobileTab === 'news' || s.mobileTab === 'hot') ? s.mobileTab : 'hot';
             d.setAttribute('data-home-mode', m);
             d.setAttribute('data-mobile-tab', t);
-            if (typeof s.ratio === 'number' && s.ratio >= 0.05 && s.ratio <= 0.95) {
-                d.style.setProperty('--home-ratio', String(s.ratio));
-            }
-            if (s.railCustom) d.setAttribute('data-rail-custom', '1');
         } catch (e) {
-            d.setAttribute('data-home-mode', 'wide');
+            d.setAttribute('data-home-mode', '2');
             d.setAttribute('data-mobile-tab', 'hot');
         }
     })();
@@ -108,17 +105,14 @@
         <div class="mobile-tabs" role="tablist" aria-label="切换新闻联播与热榜">
             <button type="button" class="mobile-tab" id="tabNews" role="tab" aria-selected="false" aria-controls="newsRail" data-mobile-tab="news">新闻联播</button>
             <button type="button" class="mobile-tab" id="tabHot" role="tab" aria-selected="true" aria-controls="paneRight" data-mobile-tab="hot">今日热榜</button>
-            <button type="button" class="mobile-reset" id="mobileResetBtn" title="恢复默认布局" aria-label="恢复默认布局">
-                <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/></svg>
-            </button>
         </div>
 
         <!-- 左栏：新闻联播（iframe 嵌入 news.xhja.cn，带 ?embed=1 让对方隐藏顶栏 / 页脚）。
              下面的日期 / 链接是占位符，构建期由 scripts/prerender.js 按 data/news.json
              （scripts/fetch_news_rail.py 从 news.xhja.cn/xwlb/index.json 抓的最新一期）替换。
-             收起时不销毁 iframe：面板冻结在最后宽度并隐藏，只留 48px 窄条入口。 -->
+             第 1 档时不销毁 iframe：面板冻结在最后宽度并隐藏，只留 48px 竖条入口。 -->
         <aside class="news-rail" id="newsRail" aria-label="新闻联播">
-            <button type="button" class="news-strip" id="newsStrip" aria-label="展开新闻联播" title="展开新闻联播（恢复双栏）">
+            <button type="button" class="news-strip" id="newsStrip" aria-label="展开新闻联播，放大一档" title="放大一档（→ 2）">
                 <span class="news-strip-icon" aria-hidden="true">
                     <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg>
                 </span>
@@ -132,14 +126,6 @@
                     </div>
                     <div class="news-rail-actions">
                         <a class="news-rail-more" id="newsRailMore" href="__NEWS_URL__" target="_blank" rel="noopener noreferrer">完整页面<span aria-hidden="true"> ↗</span></a>
-                        <button type="button" class="rail-btn rail-mode-btn" id="newsMainBtn" title="切到宽屏模式（新闻联播占 72%）" aria-label="切到宽屏模式" aria-pressed="false">
-                            <svg class="ico-rail" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="7" height="16" rx="1.5"/><rect x="14" y="4" width="7" height="16" rx="1.5"/></svg>
-                            <svg class="ico-news" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3H3v5"/><path d="M3 3l6 6"/><path d="M16 21h5v-5"/><path d="M21 21l-6-6"/></svg>
-                            <span id="newsModeLabel">宽屏</span>
-                        </button>
-                        <button type="button" class="rail-btn" id="newsCollapseBtn" title="收起新闻联播（保留窄条）" aria-label="收起新闻联播（保留窄条）">
-                            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 6l-6 6 6 6"/></svg>
-                        </button>
                     </div>
                 </div>
                 <div class="news-rail-body">
@@ -148,21 +134,20 @@
             </div>
         </aside>
 
-        <!-- 可拖动分隔条：桌面端调整两侧宽度（最小 360 / 320，双击回中） -->
-        <div class="splitter" id="splitter" role="separator" aria-orientation="vertical" aria-label="拖动调整新闻联播与热榜的宽度" aria-valuemin="0" aria-valuemax="100" aria-valuenow="72" tabindex="0" title="拖动调整宽度，双击回到等宽"></div>
+        <!-- 两栏之间的视觉分隔线（档位固定，不参与拖动） -->
+        <div class="splitter" id="splitter" aria-hidden="true"></div>
 
         <div class="pane-right" id="paneRight">
-        <!-- 布局控制：热榜主视图 / 恢复双栏 + 恢复默认布局 -->
+        <!-- 布局控制：新闻联播三档，只有一对左右箭头（← 收窄一档 / → 放大一档） -->
         <div class="pane-bar">
-            <button type="button" class="layout-btn" id="hotViewBtn" title="切到窄条，热榜占满" aria-label="切到窄条，热榜占满" aria-pressed="false">
-                <svg class="ico-expand" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3H3v5"/><path d="M3 3l6 6"/><path d="M16 21h5v-5"/><path d="M21 21l-6-6"/></svg>
-                <svg class="ico-dual" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="7" height="16" rx="1.5"/><rect x="14" y="4" width="7" height="16" rx="1.5"/></svg>
-                <span id="hotViewLabel">收成窄条</span>
-            </button>
-            <button type="button" class="layout-btn is-icon" id="resetLayoutBtn" title="恢复默认布局" aria-label="恢复默认布局">
-                <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/></svg>
-                <span>恢复默认</span>
-            </button>
+            <div class="mode-arrows" role="group" aria-label="新闻联播宽度：左箭头收窄一档，右箭头放大一档">
+                <button type="button" class="layout-btn mode-arrow" id="modeStepBtn" title="收窄一档（→ 1）" aria-label="收窄一档" aria-controls="newsRail">
+                    <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5"/><path d="M11 6l-6 6 6 6"/></svg>
+                </button>
+                <button type="button" class="layout-btn mode-arrow" id="modeWidenBtn" title="放大一档（→ 3）" aria-label="放大一档" aria-controls="newsRail">
+                    <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="M13 6l6 6-6 6"/></svg>
+                </button>
+            </div>
         </div>
         <!-- 标题 + 数据概览 -->
         <section class="hero">
@@ -270,6 +255,7 @@
             <div class="footer-bottom">
                 <div class="footer-beian" id="footerBeian" hidden></div>
                 <div class="xhja-mail"><a href="mailto:x@xhja.cn">联系我：x@xhja.cn</a></div>
+                <button type="button" class="footer-reset" id="resetLayoutBtn" title="恢复默认布局（新闻联播第 2 档）" aria-label="恢复默认布局">恢复默认布局</button>
                 <div class="footer-copy">© <span id="year">2026</span> 行恒简安</div>
             </div>
         </div>
