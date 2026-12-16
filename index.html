@@ -132,23 +132,20 @@
                     <iframe class="news-frame" id="newsFrame" src="__NEWS_URL__?embed=1" title="新闻联播 __NEWS_DATE__" loading="lazy" referrerpolicy="no-referrer-when-downgrade"></iframe>
                 </div>
             </div>
+            <div class="mode-arrows" role="group" aria-label="新闻联播宽度：左箭头收窄一档，右箭头放大一档">
+                <button type="button" class="layout-btn mode-arrow" id="modeStepBtn" data-dir="narrow" title="收窄一档（→ 1）" aria-label="收窄一档" aria-controls="newsRail">
+                    <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5"/><path d="M11 6l-6 6 6 6"/></svg>
+                </button>
+                <button type="button" class="layout-btn mode-arrow" id="modeWidenBtn" data-dir="widen" title="放大一档（→ 3）" aria-label="放大一档" aria-controls="newsRail">
+                    <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="M13 6l6 6-6 6"/></svg>
+                </button>
+            </div>
         </aside>
 
         <!-- 两栏之间的视觉分隔线（档位固定，不参与拖动） -->
         <div class="splitter" id="splitter" aria-hidden="true"></div>
 
         <div class="pane-right" id="paneRight">
-        <!-- 布局控制：新闻联播三档，只有一对左右箭头（← 收窄一档 / → 放大一档） -->
-        <div class="pane-bar">
-            <div class="mode-arrows" role="group" aria-label="新闻联播宽度：左箭头收窄一档，右箭头放大一档">
-                <button type="button" class="layout-btn mode-arrow" id="modeStepBtn" title="收窄一档（→ 1）" aria-label="收窄一档" aria-controls="newsRail">
-                    <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5"/><path d="M11 6l-6 6 6 6"/></svg>
-                </button>
-                <button type="button" class="layout-btn mode-arrow" id="modeWidenBtn" title="放大一档（→ 3）" aria-label="放大一档" aria-controls="newsRail">
-                    <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="M13 6l6 6-6 6"/></svg>
-                </button>
-            </div>
-        </div>
         <!-- 标题 + 数据概览 -->
         <section class="hero">
             <div class="hero-text">

@@ -4,7 +4,7 @@
      1 —— 48px 竖条（只露条，热榜占满）
      2 —— 左侧一块（约 25%，夹在 360~440px），热榜完整密度（进站默认档）
      3 —— 宽屏模式（新闻联播 72%，热榜 28% 紧凑）
-   右上角只有两个箭头：← 收窄一档、→ 放大一档；到头的一侧置灰不可点。
+   新闻联播块顶栏里两个箭头：← 收窄一档、→ 放大一档；到 1 档隐藏 ←，到 3 档隐藏 →。
    点击左侧竖条 = 放大一档（1 → 2）。
    只做布局状态切换：不改 iframe 的 src / DOM，不重绘热榜数据。
    状态（localStorage: hot_layout_v1）：
@@ -159,7 +159,8 @@
             strip.setAttribute('aria-label', '展开新闻联播，放大一档');
         }
 
-        // 两个箭头：到头的一侧置灰 + disabled，另一侧写明目标档
+        // 两个箭头：到 1 档隐藏 ←、到 3 档隐藏 →（CSS 按 data-dir 隐藏）；
+        // disabled 同步置上，键盘也点不动
         if (narrowBtn) {
             narrowBtn.disabled = narrowest;
             narrowBtn.title = narrowest ? '已是最窄档（1）' : '收窄一档（→ ' + (Number(level) - 1) + '）';

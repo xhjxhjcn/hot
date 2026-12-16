@@ -775,8 +775,9 @@ body.is-switching { overflow-anchor: none; }
     }
     html[data-home-mode="1"] .home-shell {
         --rail-w: 48px;
-        --splitter-w: 0px;
+        --splitter-w: 40px; /* 竖条与右侧热榜之间留 40px，别贴在一起 */
     }
+    /* 第 1 档：竖条与右侧热榜之间留 16px（splitter 轨道仍在，只是不画线） */
     html[data-home-mode="1"] .home-shell .splitter {
         display: block;
         opacity: 0;
@@ -804,6 +805,26 @@ body.is-switching { overflow-anchor: none; }
         position: sticky;
         border-radius: var(--radius-md);
         box-shadow: none;
+    }
+
+    /* 箭头是 .news-rail 的直接子元素：绝对定位在块内右上角，盖在顶栏右端；
+       顶栏的 .news-rail-actions 留出同样宽度，别让「完整页面」被盖住 */
+    .news-rail .mode-arrows {
+        position: absolute;
+        top: 10px;
+        right: 12px;
+        z-index: 3;
+    }
+    .news-rail-actions { padding-right: 70px; }
+
+    /* 第 1 档：块只剩 48px 竖条，箭头居中落在竖条底部；此时左箭头按 data-home-mode 隐藏，只剩右箭头 */
+    html[data-home-mode="1"] .news-rail .mode-arrows {
+        top: auto;
+        bottom: 12px;
+        right: 0;
+        left: 0;
+        width: auto;
+        justify-content: center;
     }
 
     .news-rail-panel { min-height: 0; }
@@ -854,6 +875,7 @@ body.is-switching { overflow-anchor: none; }
         transition: background-color 0.18s ease, color 0.18s ease;
     }
 
+
     .news-strip:hover { background: var(--accent-soft); color: var(--accent); }
 
     .news-strip-icon { display: inline-flex; transition: transform 0.2s ease; }
@@ -865,6 +887,7 @@ body.is-switching { overflow-anchor: none; }
         font-size: 13px;
         font-weight: 700;
         white-space: nowrap;
+        /* 竖排文字与左右边框留出呼吸位（46px 内宽里占 19px） */
     }
 
     .pane-right { min-width: 0; }
@@ -910,7 +933,15 @@ body.is-switching { overflow-anchor: none; }
 
 .news-rail-heading { display: flex; align-items: baseline; gap: 8px; min-width: 0; flex: 1 1 auto; }
 
-.news-rail-title { font-size: 14.5px; font-weight: 700; color: var(--text); white-space: nowrap; }
+.news-rail-title {
+    font-size: 14.5px;
+    font-weight: 700;
+    color: var(--text);
+    white-space: nowrap;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
 
 .news-rail-date {
     font-size: 12px;
@@ -922,7 +953,8 @@ body.is-switching { overflow-anchor: none; }
     text-overflow: ellipsis;
 }
 
-.news-rail-actions { display: flex; align-items: center; gap: 6px; flex: 0 0 auto; }
+.news-rail-actions { display: flex; align-items: center; gap: 8px; flex: 0 0 auto; }
+
 
 .news-rail-more {
     flex: 0 0 auto;
@@ -986,15 +1018,6 @@ body.is-switching { overflow-anchor: none; }
 
 .splitter::after { opacity: 0.35; }
 
-/* ---- 右栏顶部布局控制 ---- */
-.pane-bar {
-    display: flex;
-    align-items: center;
-    justify-content: flex-end;
-    gap: 8px;
-    padding: 10px 0 0;
-}
-
 .layout-btn {
     display: inline-flex;
     align-items: center;
@@ -1014,14 +1037,16 @@ body.is-switching { overflow-anchor: none; }
 .layout-btn:hover { color: var(--accent); border-color: var(--accent-border); background: var(--accent-soft); }
 .layout-btn:focus-visible { outline: none; color: var(--accent); border-color: var(--accent-border); }
 
-/* 右上角只要两个箭头：← 收窄一档，→ 放大一档；到头的那一侧置灰不可点 */
-.mode-arrows { display: inline-flex; align-items: center; gap: 6px; }
+/* 新闻联播块里的两个箭头：← 收窄一档，→ 放大一档。
+   平时贴在块右上角（顶栏右侧留空），第 1 档时居中放在 48px 竖条底部 */
+.mode-arrows { display: inline-flex; align-items: center; gap: 6px; width: 62px; justify-content: flex-end; }
 .mode-arrow {
-    width: 34px;
+    width: 28px;
+    height: 28px;
     padding: 0;
     justify-content: center;
 }
-.mode-arrow svg { width: 15px; height: 15px; flex: 0 0 auto; }
+.mode-arrow svg { width: 14px; height: 14px; flex: 0 0 auto; }
 .mode-arrow[disabled] {
     opacity: 0.34;
     cursor: default;
@@ -1030,6 +1055,9 @@ body.is-switching { overflow-anchor: none; }
     color: var(--text-3);
     pointer-events: none;
 }
+/* 到最窄（1）隐藏左箭头，到最宽（3）隐藏右箭头 —— 只有还能走的方向才出现 */
+html[data-home-mode="1"] .mode-arrow[data-dir="narrow"],
+html[data-home-mode="3"] .mode-arrow[data-dir="widen"] { display: none; }
 
 /* 紧凑模式只在桌面分屏（>=1024px）生效：移动端单栏仍用正常密度 */
 @media (min-width: 1024px) {
@@ -1126,7 +1154,7 @@ body.is-switching { overflow-anchor: none; }
     }
 
     .splitter { display: none !important; }
-    .pane-bar { display: none; }
+    .mode-arrows { display: none; }
 
     .news-rail {
         display: none;
