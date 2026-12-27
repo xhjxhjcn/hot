@@ -33,6 +33,8 @@ const path = require('path');
 /* 站点常量                                                            */
 /* ------------------------------------------------------------------ */
 
+// ESA 构建机的系统时区不固定，与热榜快照统一使用北京时间。
+process.env.TZ = 'Asia/Shanghai';
 const SITE = 'https://hot.xhja.cn';
 const NEWS_SITE = 'https://news.xhja.cn';
 /* ⚠ 对外地址一律不带 .html。
@@ -491,13 +493,15 @@ function shell(opts) {
     <link rel="icon" type="image/png" href="/assets/favicon-192.png" sizes="192x192">
     <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png">
     <link rel="stylesheet" href="/assets/style.css">
+    <link rel="stylesheet" href="/assets/home.css">
+    <link rel="icon" href="/assets/flame.svg" type="image/svg+xml">
     ${ldTags}
 </head>
 <body class="subpage">
     <header class="site-header">
         <div class="header-inner">
             <a class="brand" href="/" aria-label="${esc(BRAND)} 今日热榜首页">
-                <img src="/assets/logo.png" alt="${esc(BRAND)}" class="brand-logo">
+                <img src="/assets/flame.svg" alt="${esc(BRAND)}" class="brand-logo">
                 <div class="brand-text">
                     <span class="brand-name">${esc(SITE_NAME)}</span>
                     <span class="brand-slogan">${esc(SLOGAN)}</span>
@@ -591,8 +595,7 @@ function renderIndex(template, data, sources, cfg, tax, news) {
     rel('<span id="statItems">--</span>',
         `<span id="statItems">${items.toLocaleString('zh-CN')}</span>`);
     rel('<span id="statUpdated">--</span>',
-        `<span id="statUpdated" title="${esc(relTime(updated))}">${esc(absTime(updated))}</span>`);
-    rel('<span id="dataTime">--</span>', `<span id="dataTime">${esc(absTime(updated))}</span>`);
+        `<span id="statUpdated" title="${esc(relTime(updated))}"><span class="update-day">${esc(absTime(updated).slice(0,6))}</span>${esc(hm(updated))}</span>`);
     rel('<div class="hot-grid" id="hotGrid"></div>',
         `<div class="hot-grid" id="hotGrid">\n            ${grid}\n            </div>`);
     rel('<div class="footer-groups" id="footerLinks"></div>',
@@ -604,11 +607,10 @@ function renderIndex(template, data, sources, cfg, tax, news) {
     rel('<!--PRERENDER:ITEMLIST-->',
         `<script type="application/ld+json">${JSON.stringify(indexItemListLD(sources))}</script>`);
 
-    // 左栏新闻联播：data/news.json 拿不到就退回 today（日期取今天，不写死某一期）
-    const newsDate = (news && /^\d{4}-\d{2}-\d{2}$/.test(news.date || ''))
-        ? news.date : new Date().toISOString().slice(0, 10);
-    const newsUrl = (news && /^https:\/\/news\.xhja\.cn\/xwlb\/\d{4}-\d{2}-\d{2}$/.test(news.url || ''))
-        ? news.url : (NEWS_SITE + '/xwlb/' + newsDate);
+    // 新闻站在 ECS2 上按 .html 提供单期页面，不能套用热榜的 ESA 无后缀规则。
+    // 旧快照的 URL 可能缺后缀，统一从日期生成。无快照时打开联播首页。
+    const newsDate = news && /^\d{4}-\d{2}-\d{2}$/.test(news.date || '') ? news.date : '';
+    const newsUrl = NEWS_SITE + '/xwlb/' + (newsDate ? newsDate + '.html' : '');
     html = html.split('__NEWS_DATE__').join(esc(newsDate));
     html = html.split('__NEWS_URL__').join(esc(newsUrl));
 

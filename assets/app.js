@@ -293,12 +293,14 @@
         if (p) p.textContent = ok;
         if (it) it.textContent = items.toLocaleString('zh-CN');
         if (up) {
-            up.textContent = absTime(STATE.data.updated);
-            up.title = relTime(STATE.data.updated);
+            const time = absTime(STATE.data.updated);
+            const day = document.createElement('span');
+            day.className = 'update-day';
+            day.textContent = time.slice(0,6);
+            up.replaceChildren(day, time.slice(6));
+            up.title = time + ' · ' + relTime(STATE.data.updated);
         }
 
-        const dt = $('#dataTime');
-        if (dt) dt.textContent = absTime(STATE.data.updated);
 
         const ageMin = (Date.now() - Date.parse(STATE.data.updated)) / 60000;
         const dot = $('#statusDot');
@@ -309,13 +311,27 @@
     }
 
     /* ---------- 渲染：筛选与平台导航 ---------- */
+    const icons = {
+        all: 'M3 4h7v7H3zM14 4h7v7h-7zM3 15h7v6H3zM14 15h7v6h-7z',
+        society: 'M3 21h18M5 21V8l8-5v18m0-11h6v11M9 10v1m0 4v1m7-2v1',
+        tech: 'M5 5h14v14H5zM9 9h6v6H9zM9 2v3m6-3v3M9 19v3m6-3v3M2 9h3m-3 6h3m14-6h3m-3 6h3',
+        finance: 'M3 17l7-8 4 4 7-9m-7 0h7v7M3 21h18',
+        ent: 'M12 2l3 6.5 7 1-5 5 1 7-6-3.5-6 3.5 1-7-5-5 7-1z',
+        game: 'M8 6h8q4 0 5 7l1 5q-1 4-5 0l-2-2H9l-2 2q-4 4-5 0l1-5q1-7 5-7ZM6 11h4m-2-2v4m7-2v.1m3 1v.1',
+        community: 'M12 4c-5 0-9 3-9 8l1 4-1 5 5-2 4 1c5 0 9-3 9-8s-4-8-9-8ZM8 12h.1m3.9 0h.1m3.9 0h.1',
+        life: 'M3 7h15v7a6 6 0 0 1-6 6H9a6 6 0 0 1-6-6zM18 8h1a3 3 0 1 1 0 6h-1M7 2v2m5-2v2',
+    };
+    function categoryIcon(key) {
+        return `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="${icons[key] || icons.all}"/></svg>`;
+    }
+
     function renderCatChips() {
         const box = $('#catChips');
         if (!box) return;
         if (!STATE.tax) { box.innerHTML = ''; return; }
         box.innerHTML = STATE.tax.categories.map((c) => {
             const on = c.key === STATE.cat ? ' aria-pressed="true"' : ' aria-pressed="false"';
-            return `<button type="button" class="chip" data-cat="${esc(c.key)}"${on}>${esc(c.label)}<span class="chip-n">${catCount(c.key)}</span></button>`;
+            return `<button type="button" class="chip" data-cat="${esc(c.key)}"${on}>${categoryIcon(c.key)}${esc(c.label)}<span class="chip-n">${catCount(c.key)}</span></button>`;
         }).join('');
     }
 
@@ -327,7 +343,7 @@
 
         row.innerHTML = SRC_QUICK.filter((k) => byKey(k)).map((k) => {
             const s = byKey(k);
-            return `<button type="button" class="chip chip-src" data-jump="${esc(k)}">${esc(s.label)}</button>`;
+            return `<button type="button" class="chip chip-src" data-jump="${esc(k)}"><img src="${esc(s.icon)}" width="16" height="16" alt="">${esc(s.label)}</button>`;
         }).join('');
 
         panel.innerHTML = sortSources(STATE.sources).map((s) =>
@@ -767,11 +783,11 @@
         document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light');
         const btn = $('#dark-toggle');
         if (btn) {
-            btn.textContent = dark ? '☀️' : '🌙';
+            if (!btn.querySelector('svg')) btn.textContent = dark ? '☀️' : '🌙';
             btn.setAttribute('aria-pressed', dark ? 'true' : 'false');
         }
         const meta = document.querySelector('meta[name="theme-color"]');
-        if (meta) meta.setAttribute('content', dark ? '#101114' : '#f7f7f5');
+        if (meta) meta.setAttribute('content', dark ? '#0f1624' : '#f3f6fb');
     }
 
     function toggleTheme() {
@@ -910,4 +926,40 @@
     } else {
         boot();
     }
+})();
+
+
+// 小窗可以独立切换节目，只接受它自己发出的日期，不接受外部提供的跳转地址。
+(() => {
+    const frame = document.getElementById('newsFrame');
+    if (!frame) return;
+    const origin = 'https://news.xhja.cn';
+    const root = document.documentElement;
+    const sendTheme = () => frame.contentWindow?.postMessage({
+        type: 'hot:theme', dark: root.dataset.theme === 'dark'
+    }, origin);
+    window.addEventListener('message', event => {
+        if (event.origin !== origin || event.source !== frame.contentWindow) return;
+        const { type, date } = event.data || {};
+        if (type !== 'xwlb:edition' || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return;
+        document.getElementById('newsRailDate').textContent = date;
+        document.getElementById('newsRailMore').href = origin + '/xwlb/' + date + '.html';
+        sendTheme();
+    });
+    frame.addEventListener('load', sendTheme);
+    new MutationObserver(sendTheme).observe(root, {attributes:true, attributeFilter:['data-theme']});
+    sendTheme();
+})();
+
+(() => {
+    const toggle = document.querySelector('.nav-switch');
+    const nav = document.getElementById('hotNav');
+    if (!nav || !toggle) return;
+    function menu(open) {
+        toggle.setAttribute('aria-expanded', String(open));
+        nav.classList.toggle('is-open', open);
+    }
+    toggle.onclick = () => menu(!nav.classList.contains('is-open'));
+    document.addEventListener('click', e => { if (!toggle.contains(e.target)) menu(false); });
+    document.addEventListener('keydown', e => { if (e.key === 'Escape') menu(false); });
 })();

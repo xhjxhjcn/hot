@@ -3,12 +3,12 @@
 """
 新闻联播左栏数据 · 取 news.xhja.cn 最新一期
 
-首页左栏的新闻联播是 iframe 挂载 news.xhja.cn 的文章页（带 ?embed=1）。
+左栏小窗从 /xwlb/?embed=1 加载最新节目，以下数据用于初始日期和完整页面链接。
 文章每天更新，日期不能写死在 index.html 里，所以抓一份 news.xhja.cn/xwlb/index.json，
 把「最新一期的日期」落到 data/news.json，由 scripts/prerender.js 填进首页。
 
 输出：data/news.json
-    {"date": "2026-12-14", "url": "https://news.xhja.cn/xwlb/2026-12-14", "updated": "<ISO>"}
+    {"date": "2026-12-14", "url": "https://news.xhja.cn/xwlb/2026-12-14.html", "updated": "<ISO>"}
 
 用法：
     python scripts/fetch_news_rail.py
@@ -68,7 +68,7 @@ def pick_latest(entries):
             continue
         url = (e.get('url') or '').strip()
         m = URL_RE.match(url)
-        if m and m.group(1) != date:
+        if not m or m.group(1) != date:
             # 索引里的 url 和 date 对不上，宁可跳过也别让左栏挂错期
             continue
         if best is None or date > best[0]:
@@ -78,7 +78,7 @@ def pick_latest(entries):
     date, e = best
     return {
         'date': date,
-        'url': 'https://news.xhja.cn/xwlb/%s' % date,
+        'url': 'https://news.xhja.cn/xwlb/%s.html' % date,
         'count': e.get('count') or 0,
         'title': (e.get('titles') or [''])[0],
     }
@@ -107,9 +107,8 @@ def main():
                 old = json.load(f)
         except Exception:  # noqa: BLE001
             old = None
-    if isinstance(old, dict) and old.get('date') == payload['date']:
-        old['updated'] = payload['updated']
-        payload = old
+    if isinstance(old, dict) and all(old.get(k) == v for k, v in latest.items()):
+        return 0
 
     os.makedirs(os.path.dirname(OUT_PATH), exist_ok=True)
     with open(OUT_PATH, 'w', encoding='utf-8') as f:

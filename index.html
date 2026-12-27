@@ -9,7 +9,7 @@
     <meta name="robots" content="index,follow,max-image-preview:large,max-snippet:-1">
     <meta name="author" content="行恒简安">
     <link rel="canonical" href="https://hot.xhja.cn/">
-    <meta name="theme-color" content="#f7f7f5">
+    <meta name="theme-color" content="#f3f6fb">
     <meta property="og:type" content="website">
     <meta property="og:site_name" content="行恒简安 · 今日热榜">
     <meta property="og:locale" content="zh_CN">
@@ -44,6 +44,9 @@
 <link rel="icon" type="image/png" href="assets/favicon-192.png" sizes="192x192">
 <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
     <link rel="stylesheet" href="assets/style.css">
+    <link rel="stylesheet" href="assets/home.css">
+    <link rel="icon" href="/assets/flame.svg" type="image/svg+xml">
+    <link rel="preconnect" href="https://news.xhja.cn">
     <!-- 首屏布局引导：在 CSS 绘制前恢复上次的分屏状态，避免先闪一下默认布局 -->
     <script>
     (function () {
@@ -72,17 +75,20 @@
     <header class="site-header" id="siteHeader">
         <div class="header-inner">
             <a class="brand" href="https://www.xhja.cn" aria-label="返回行恒简安门户主页">
-                <img src="assets/logo.png" alt="" class="brand-logo" width="28" height="28">
+                <img src="assets/flame.svg" alt="" class="brand-logo" width="28" height="28">
                 <span class="brand-name">今日热榜</span>
             </a>
 
-            <nav class="top-nav" aria-label="站点导航">
+            <nav class="top-nav" id="hotNav" aria-label="站点导航">
+                <a href="/" aria-current="page">热榜首页</a>
                 <a href="/boards">全部榜单</a>
                 <a href="/all-hot">全网总榜</a>
+                <a href="/today/">历史归档</a>
                 <a href="/guide">使用指南</a>
             </nav>
 
             <div class="header-actions">
+                <button type="button" class="icon-btn nav-switch" aria-expanded="false" aria-controls="hotNav" aria-label="站点导航"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18"/></svg></button>
                 <div id="datetime" class="clock" title="当前时间">
                     <span class="clock-hm" id="clockHM">--:--</span>
                     <span class="clock-sec" id="clockSec">--</span>
@@ -92,9 +98,9 @@
                 <!-- 只刷新「读取」：带 ?t= 绕缓存重新拉 data/hot.json。
                      抓取由 GitHub Actions 每 30 分钟跑，静态站没有后端抓取能力。 -->
                 <button id="refresh-all" class="btn-refresh" type="button" title="重新加载最新数据（绕过缓存）">
-                    <span class="spin-icon" aria-hidden="true">⟳</span><span class="btn-label">刷新</span>
+                    <svg class="spin-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="2" aria-hidden="true"><path d="M20 9a8 8 0 1 0-.6 7M20 3v6h-6"/></svg><span class="btn-label">刷新</span>
                 </button>
-                <button id="dark-toggle" class="icon-btn" type="button" title="切换深浅色" aria-label="切换深浅色主题">🌙</button>
+                <button id="dark-toggle" class="icon-btn" type="button" title="切换深浅色" aria-label="切换深浅色主题"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linejoin="round" stroke-linecap="round" stroke-width="1.8" width="17" height="17" aria-hidden="true"><path class="moon" d="M21 13A9 9 0 0 1 11 3a9 9 0 1 0 10 10Z"/><g class="sun"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.4 1.4m11.2 11.2L19 19M5 19l1.4-1.4M17.6 6.4L19 5"/></g></svg></button>
             </div>
         </div>
         <div class="loadbar" id="loadbar" hidden><span></span></div>
@@ -121,7 +127,7 @@
             <div class="news-rail-panel" id="newsRailPanel">
                 <div class="news-rail-head">
                     <div class="news-rail-heading">
-                        <span class="news-rail-title">新闻联播</span>
+                        <span class="news-rail-title"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="2" y="4" width="20" height="15" rx="4" fill="currentColor"/><path d="M10 8v7l6-3.5z" fill="#fff"/></svg>新闻联播</span>
                         <span class="news-rail-date" id="newsRailDate">__NEWS_DATE__</span>
                     </div>
                     <div class="news-rail-actions">
@@ -129,7 +135,7 @@
                     </div>
                 </div>
                 <div class="news-rail-body">
-                    <iframe class="news-frame" id="newsFrame" src="__NEWS_URL__?embed=1" title="新闻联播 __NEWS_DATE__" loading="lazy" referrerpolicy="no-referrer-when-downgrade"></iframe>
+                    <iframe class="news-frame" id="newsFrame" src="https://news.xhja.cn/xwlb/?embed=1" title="新闻联播节目与分段报道" loading="lazy" referrerpolicy="no-referrer-when-downgrade"></iframe>
                 </div>
             </div>
             <div class="mode-arrows" role="group" aria-label="新闻联播宽度：左箭头收窄一档，右箭头放大一档">
@@ -147,22 +153,23 @@
 
         <div class="pane-right" id="paneRight">
         <!-- 标题 + 数据概览 -->
+        <div class="hot-banner">
         <section class="hero">
             <div class="hero-text">
-                <h1>今日热榜</h1>
-                <p class="hero-sub">全网热点，一屏纵览。聚合各平台公开榜单，每 30 分钟自动更新。</p>
+                <h1>全网热点</h1>
+                <p class="hero-sub">每 30 分钟更新</p>
             </div>
             <dl class="stats" id="heroStats">
                 <div class="stat">
-                    <dt>平台</dt>
+                    <dt>个平台</dt>
                     <dd><span id="statPlatforms">--</span></dd>
                 </div>
                 <div class="stat">
-                    <dt>热点条目</dt>
+                    <dt>条热点</dt>
                     <dd><span id="statItems">--</span></dd>
                 </div>
                 <div class="stat">
-                    <dt>数据更新</dt>
+                    <dt>更新 <span class="dot" id="statusDot" title="数据状态"></span></dt>
                     <dd><span id="statUpdated">--</span></dd>
                 </div>
             </dl>
@@ -178,7 +185,7 @@
                         <circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/>
                     </svg>
                 </span>
-                <input type="text" name="wd" id="search-input" placeholder="输入关键词，即时筛选本页热点…" autocomplete="off"
+                <input type="text" name="wd" id="search-input" placeholder="搜索榜单内的热点关键词" autocomplete="off"
                        aria-label="输入关键词筛选本页热点，回车搜索全网" spellcheck="false">
                 <button type="button" class="search-clear" id="searchClear" hidden aria-label="清空关键词" title="清空（Esc）">
                     <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true">
@@ -193,11 +200,9 @@
                 <button type="submit" class="se-btn">搜全网</button>
             </form>
 
-            <div class="toolbar-meta">
-                <span class="dot" id="statusDot" title="数据状态"></span>
-                <span id="dataTime">--</span>
-            </div>
         </section>
+
+        </div>
 
         <!-- 分类筛选 + 平台快速导航（滚动后吸顶，不遮挡内容） -->
         <div class="filters" id="filters">
@@ -297,7 +302,7 @@
     <script src="assets/lunar-data.js"></script>
     <script src="assets/lunar.js"></script>
     <script src="assets/split.js" defer></script>
-    <script src="assets/app.js" defer></script>
+    <script src="assets/app.js?v=20261227" defer></script>
     <script defer src="https://api.xhja.cn/stats.js?site=hot"></script>
 </body>
 </html>
