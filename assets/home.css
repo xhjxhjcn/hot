@@ -73,29 +73,35 @@
         linear-gradient(117deg,#101c56,#2636ae 63%,#5d45d3);
     box-shadow:0 6px 15px #323c9b12;
 }
-.hot-banner { margin:18px 0 7px; padding:20px 28px 23px; }
+/* 标题、统计与搜索共用一行。按热榜分栏的实际宽度收缩。 */
+.hot-banner {
+    display:flex; align-items:center; gap:clamp(15px,2.4cqi,36px);
+    margin:18px 0 7px; padding:10px 118px 10px 20px;
+    border-radius:14px; white-space:nowrap;
+}
 .hot-banner .hero, .hot-banner .toolbar { max-width:none; padding:0; margin:0; }
-.hot-banner .hero { display:flex; align-items:center; justify-content:flex-start; gap:21px; }
-.hot-banner h1 { color:#fff; font-size:29px; letter-spacing:.035em; font-weight:800; }
+html[data-home-mode] .pane-right .hot-banner .hero { flex:none; flex-wrap:nowrap; align-items:center; gap:16px; padding:0; }
+.hot-banner h1 { color:#fff; font-size:22px; letter-spacing:.035em; font-weight:800; }
 .hero-sub { display:none; }
 .hot-banner .stats { width:auto; align-items:center; }
-.hot-banner .stat { display:flex; gap:5px; align-items:baseline; padding:0 13px; line-height:1; border-color:#ffffff45; }
+.hot-banner .stat { display:flex; gap:5px; align-items:baseline; padding:0 10px; line-height:1; border-color:#ffffff45; }
 .hot-banner .stat:first-child { padding-left:0; }
 .hot-banner .stat:last-child { padding-right:0; }
-.hot-banner .stat dd { font:700 18px/1.1 Arial,sans-serif; color:white; }
+.hot-banner .stat dd { font:700 16px/1.1 Arial,sans-serif; color:white; }
 .hot-banner .stat dt { color:#dce4ff; font-size:12px; letter-spacing:0; }
 .hot-banner .stat:last-child dd { font-size:14px; font-weight:500; }
 .dot { display:inline-block; width:6px; height:6px; vertical-align:middle; margin:0 0 2px 4px; box-shadow:0 0 0 3px #fff2; }
 .dot:not(.stale):not(.err) { background:#56f4c2; }
-.hot-banner .toolbar { margin-top:15px; max-width:min(68%,850px); }
-.search-box { border:0; border-radius:12px; height:44px; background:white; color:#19213a; box-shadow:0 5px 20px #070b4321; }
+html[data-home-mode] .pane-right .hot-banner .toolbar { flex:1; min-width:0; max-width:740px; padding:0; }
+.search-box { border:0; border-radius:10px; height:36px; padding:0 4px 0 10px; background:white; color:#19213a; box-shadow:0 5px 20px #070b4321; }
 .search-box:focus-within { box-shadow:0 0 0 3px #ffffff60,0 5px 20px #10165322; }
 .search-box input, .se-select, .search-clear { color:#263455; }
+.search-box input { text-overflow:ellipsis; }
 .search-box input::placeholder { color:#7a859f; }
 .search-icon { color:#455acc; }
 .search-icon svg { width:18px; height:18px; }
 .se-select { border-color:#e4e6ec; color-scheme:light; }
-.search-box .se-btn { min-width:74px; height:34px; font-size:13px; border-radius:8px; background:linear-gradient(125deg,#465df4,#273fc7); }
+.search-box .se-btn { min-width:64px; height:28px; padding:0 10px; font-size:12.5px; border-radius:7px; background:linear-gradient(125deg,#465df4,#273fc7); }
 [data-theme=dark] .search-box .se-btn { color:#fff; }
 .se-btn:hover { filter: brightness(1.1); }
 .search-clear:hover { color:#273fc7; background:#ecefff; }
@@ -185,46 +191,59 @@
     .src-toggle { margin-left:4px; }
 }
 @container (max-width:850px) {
-    .pane-right .hot-banner { padding:18px 20px; background-size:320px auto,auto,auto,auto; background-position:right -25px center,center,center,center; }
-    .pane-right .hot-banner .hero { display:block; padding:0; }
-    .pane-right .hero-text { display:flex; align-items:center; gap:14px; }
-    .pane-right .hero h1 { font-size:24px; }
-    .pane-right .hot-banner .stats { margin:10px 0 14px; }
-    .pane-right .hot-banner .toolbar { padding:0; margin:0; }
-    .pane-right .hot-banner .stat { padding:0 9px; }
-    .pane-right .hot-banner .stat:first-child { padding-left:0; }
-    .pane-right .hot-banner .stat dd { font-size:15px; }
-    .pane-right .hot-banner .stat dt { font-size:11px; }
+    .hot-banner { gap:14px; padding:9px 84px 9px 14px; background-position:right -24px center,center,center,center; }
+    html[data-home-mode] .pane-right .hot-banner .hero { gap:12px; }
+    .pane-right .hot-banner h1 { font-size:19px; }
+    #heroStats .stat { padding:0 6px; gap:3px; }
+    #heroStats .stat:first-child { padding-left:0; }
+    #heroStats .stat:last-child { padding-right:0; }
+    .hot-banner .stat dd { font-size:14px; }
+    .hot-banner .stat dt { font-size:11px; }
+    .hot-banner .stat:last-child dd { font-size:12px; }
+    .hot-banner .update-day { display:none; }
     .pane-right .chip-row-cat .chip { padding:0 10px; font-size:13px; gap:4px; }
     .pane-right .chip-n { display:none; }
 }
+@container (max-width:730px) {
+    .hot-banner { padding-right:12px; background-size:0 0,auto,auto,auto; }
+    .hot-banner .toolbar { margin-left:auto; }
+    .hot-banner .stat:last-child dt { display:none; }
+    .hot-banner .search-box { gap:5px; }
+    .hot-banner .search-box input { font-size:12.5px; }
+}
 @container (max-width:575px) {
-    .pane-right .hot-banner { padding:16px; background-size:235px auto,auto,auto,auto; background-position:right -36px top -1px,center,center,center; }
-    .pane-right .hot-banner .toolbar { max-width:100%; }
-    .pane-right .hot-banner .stat:last-child { padding-right:0; }
-    .pane-right .hot-banner .stat:last-child dd { font-size:12px; }
-    .pane-right .hot-banner .stat:last-child dt { font-size:0; }
-    .pane-right .dot { display:none; }
-    .pane-right .hot-banner .search-box { height:39px; }
-    .pane-right .hot-banner .se-btn { height:30px; min-width:66px; }
     .pane-right .se-select { display:none; }
     .pane-right .chip-row-src .chip { padding:0 8px; }
+    .hot-banner { padding:8px 10px 8px 12px; gap:6px; }
+    html[data-home-mode] .pane-right .hot-banner .hero { gap:9px; }
+    /* 触屏点击放大镜后在原行展开，搜索结果不会被往下推。 */
+    html[data-home-mode] .pane-right .hot-banner .toolbar { flex:none; width:36px; position:relative; }
+    .hot-banner .search-box { padding:0; justify-content:center; }
+    .hot-banner .search-box input { position:absolute; inset:0; width:100%; opacity:0; cursor:pointer; }
+    .hot-banner .se-btn { display:none; }
+    .hot-banner:is(:focus-within,:has(input:not(:placeholder-shown))) .hero { display:none; }
+    html[data-home-mode] .pane-right .hot-banner:is(:focus-within,:has(input:not(:placeholder-shown))) .toolbar { width:100%; }
+    .hot-banner:is(:focus-within,:has(input:not(:placeholder-shown))) .search-box { padding:0 4px 0 8px; }
+    .hot-banner:is(:focus-within,:has(input:not(:placeholder-shown))) input { position:static; opacity:1; cursor:text; }
+    .hot-banner:is(:focus-within,:has(input:not(:placeholder-shown))) .se-btn { display:block; }
 }
-@container (max-width:375px) {
-    .pane-right .hot-banner { padding:14px 12px; background-size:196px auto,auto,auto,auto; background-position:right -29px top 3px,center,center,center; }
-    .pane-right .hot-banner .stat { padding-inline:6px; }
-    .pane-right .hot-banner .stat dt { font-size:10px; }
+@container (min-width:452px) and (max-width:575px) {
+    .hot-banner:not(:focus-within):not(:has(input:not(:placeholder-shown))) {
+        background-size:auto 100%,auto,auto,auto; background-position:right 30px center,center,center,center;
+    }
 }
-
-@container (max-width:460px) {
-    .update-day { display:none; }
-    .pane-right .hot-banner .stat { padding-inline:6px; }
+@container (max-width:451px) {
+    html[data-home-mode] .pane-right .hot-banner h1 { font-size:16px; }
+    #heroStats .stat dd { font-size:13px; }
+    #heroStats .stat { padding-inline:5px; }
 }
-@container (max-width:338px) {
-    .pane-right .hot-banner { background-size:168px auto,auto,auto,auto; background-position:right -28px top 6px,center,center,center; }
-    .pane-right .hot-banner .stat dt { font-size:0; }
-    .pane-right .hot-banner .stat:first-child dt:after { content:"平台"; font-size:10px; }
-    .pane-right .hot-banner .stat:nth-child(2) dt:after { content:"热点"; font-size:10px; }
+@container (max-width:365px) {
+    .hot-banner { padding-inline:8px; }
+    html[data-home-mode] .pane-right .hot-banner .hero { gap:6px; }
+    #heroStats .stat { padding-inline:3px; }
+    #heroStats .stat dt { font-size:0; }
+    #heroStats .stat:first-child dt:after { content:"平台"; font-size:11px; }
+    #heroStats .stat:nth-child(2) dt:after { content:"热点"; font-size:11px; }
 }
 .chip-row-src { mask-image:linear-gradient(90deg,black calc(100% - 24px),transparent); padding-right:24px; }
 @media(max-width:510px) {
